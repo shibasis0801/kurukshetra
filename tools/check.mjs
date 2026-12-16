@@ -89,6 +89,7 @@ try {
   page.on('console', (m) => {
     if (['error', 'warning'].includes(m.type())) {
       console.log(m.type(), m.text().slice(0, 1450))
+      if (/GL_INVALID|feedback loop|Framebuffer is incomplete/i.test(m.text())) errors.push(m.text())
       if (m.type() === 'error' && !(args.includes('retry') && m.text().includes('ERR_FAILED')))
         errors.push(m.text())
     }

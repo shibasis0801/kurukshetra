@@ -5,7 +5,7 @@ import {
   VK_FORMAT_ASTC_6x6_UNORM_BLOCK,
 } from 'three/addons/libs/ktx-parse.module.js'
 import { assetRequest } from './load.js'
-import { maps } from './materials.js'
+import { maps, colors } from './materials.js'
 const files = {
   skinMap: 'faces',
   skyMap: 'sky',
@@ -57,6 +57,7 @@ export function surfaces(gl, uniforms) {
       bytes += t.isCompressedTexture
         ? t.mipmaps.reduce((s, m) => s + m.data.byteLength, 0)
         : Math.ceil((t.image.width * t.image.height * 16) / 3)
+      if (colors.includes(key)) t.colorSpace = T.SRGBColorSpace
       t.wrapS = t.wrapT = T.RepeatWrapping
       t.anisotropy = key === 'terrainMap' ? 4 : 2
       gl.initTexture(t)

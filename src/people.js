@@ -28,6 +28,25 @@ function person(f, kind, role) {
   g.setIndex(new T.BufferAttribute(index, 1))
   sculpt(g, role, kind)
   g.computeVertexNormals()
+  // Duplicate UV-island vertices belong to one continuous skin surface.
+  const normal = g.attributes.normal,
+    groups = new Map()
+  for (let i = 0; i < n; i++) {
+    const id = xyz[3 * i] * 4294967296 + xyz[3 * i + 1] * 65536 + xyz[3 * i + 2]
+    const seen = groups.get(id)
+    if (seen === undefined) groups.set(id, i)
+    else if (typeof seen === 'number') groups.set(id, [seen, i])
+    else seen.push(i)
+  }
+  const avg = new T.Vector3(),
+    v = new T.Vector3()
+  for (const seam of groups.values())
+    if (typeof seam !== 'number') {
+      avg.set(0, 0, 0)
+      for (const j of seam) avg.add(v.fromBufferAttribute(normal, j))
+      avg.normalize()
+      for (const j of seam) normal.setXYZ(j, avg.x, avg.y, avg.z)
+    }
   f.add(g, 0, 0, 0, 1, 1, 1, 0xffffff)
   for (let i = 0; i < n; i++) {
     let u = uv[2 * i] / 16000,

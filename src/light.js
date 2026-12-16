@@ -38,6 +38,11 @@ export const vertex =
 attribute vec3 blinkDelta,cheekDelta,mouthDelta;
 #endif
 attribute vec4 pigment,home,pose,tint;
+#ifdef MOTION
+attribute vec4 oldHome,oldAction;
+uniform mat4 priorVP;
+varying vec4 priorClip;
+#endif
 uniform highp sampler2D rigPoses;
 #ifdef PERSON
 attribute vec4 joints,weights;
@@ -196,7 +201,23 @@ void main(){
  }
  p.xz=rot(home.w)*p.xz;n.xz=rot(home.w)*n.xz;
  place=p*pose.x+origin;N=n;
+ #ifdef MOTION
+ vec3 last=position;
+ #ifdef PERSON
+ last=(skinPose(frameAt(oldAction.x,oldAction.y,seed))*vec4(last,1.)).xyz;
+ #endif
+ last.xz=rot(oldHome.w)*last.xz;
+ priorClip=priorVP*vec4(oldHome.xyz+last*pose.x,1.);
+ #endif
+ base=max(base,vec3(0.));base=base*(.015+base*(.684+.301*base));
  gl_Position=projectionMatrix*viewMatrix*vec4(place,1.);
+}`
+export const motionFragment = `varying vec4 priorClip;
+uniform vec2 motionSize;
+void main(){
+ if(gl_FragCoord.w<.03333||priorClip.w<=0.)discard;
+ vec2 delta=gl_FragCoord.xy/motionSize-(priorClip.xy/priorClip.w*.5+.5);
+ gl_FragColor=vec4(delta,gl_FragCoord.w,priorClip.w);
 }`
 export const terrainVertex =
   shared +
@@ -207,14 +228,14 @@ void main(){
 }`
 export const air = `
 vec3 haze(float forward){
- vec3 horizon=mix(vec3(.89,.653,.442),vec3(.88,.778,.655),mourning);
+ vec3 horizon=mix(vec3(.89,.653,.442),vec3(.626,.609,.596),mourning);
  horizon=mix(horizon,vec3(.158,.244,.317)+moon*vec3(.06,.093,.104),night);
- return horizon+(1.-mourning*.36)*pow(forward,5.)*mix(vec3(.24,.192,.13),vec3(.085,.104,.115),night);
+ return horizon*horizon*(1.-.4*mourning)+(1.-mourning*.36)*pow(forward,5.)*mix(vec3(.24,.192,.13),vec3(.085,.104,.115),night);
 }
 vec3 grade(vec3 c){
- c=1.095*c-.038;
- c=mix(c,vec3(dot(c,vec3(.27,.64,.09))),.11*mourning);
- c+=.008*(hash(gl_FragCoord.xy)-.5);
+ c*=mix(vec3(1.),vec3(.79,.87,.958),mourning);
+ c=mix(c,vec3(dot(c,vec3(.27,.64,.09))),.39*mourning);
+
  return c;
 }
 `
@@ -235,7 +256,7 @@ void main(){
  vec3 dusk=photo*vec3(.92,.821,.794)+vec3(.03,.034,.059);
  float lum=smoothstep(.46,.97,photo.r);
  dusk=mix(dusk,vec3(.99,.698,.427),lum*.39);
- dusk=mix(dusk,photo*vec3(.929,.931,.93),mourning*.91);
+ dusk=mix(dusk,photo*vec3(.496,.514,.575),mourning*.91);
  vec3 deep=vec3(.017,.035,.082)+vec3(.116,.196,.327)*pow(photo.r,2.);
  float star=hash(floor(uv*vec2(4500.,2450.)));
  deep+=vec3(.43)*step(.9993,star)*smoothstep(.08,.31,h);
@@ -243,7 +264,7 @@ void main(){
  float glow=exp(-r*6.)*.35+exp(-r*26.)*.48;
  c+=mix(vec3(.664,.383,.157),vec3(.365,.427,.471),night)*glow;
  float disk=(1.-smoothstep(.0187,.0208,r))*smoothstep(-.026,.018,d.y);
- c=mix(c,mix(vec3(1.1,1.072,.912),vec3(.879,.946,1.)*(.91+.115*noise(uv*780.)),night),disk);
+ c=mix(c,mix(vec3(16.,12.,6.),vec3(1.7,1.82,1.95)*(.91+.115*noise(uv*780.)),night),disk);
  gl_FragColor=vec4(grade(c),1.);
 }`
 export const frag =
@@ -310,7 +331,7 @@ void main(){
  albedo=mix(soil*vec3(1.31,1.43,1.42),grain*vec3(.92,.823,.683),.139+.493*path);
  albedo*=vec3(.91,.834,.762)*(.649+.599*bands)*(1.-.27*rut);
  float soot=smoothstep(.467,.788,bands)*min(1.,act)*.63;
- albedo=mix(albedo,vec3(.169,.143,.127),soot);
+ albedo=mix(albedo,vec3(.042,.032,.025),soot);
  vec2 u=(p+vec2(256.))*(1./512.);
  if(max(abs(p.x),abs(p.y))<255.)ao=texture2D(printMap,u).r;
  vec2 local=(p-soleArea.xy)*soleArea.z;
@@ -326,11 +347,11 @@ void main(){
 #ifdef PERSON
 if(abs(material-4.)<.1){
   vec2 q=vec2(fract(st.x*3.),st.y),m=(q-vec2(.70,.31))/vec2(.28,.36);
-  float facial=smoothstep(0.,.062,min(min(m.x,m.y),min(1.-m.x,1.-m.y)));
+  float facial=smoothstep(0.,.157,min(min(m.x,m.y),min(1.-m.x,1.-m.y)));
   vec2 sn=texture2D(faceNormals,m).rg*2.-1.;
   n=mapped(n,m,sn*facial*.67);
   vec3 tint=texture2D(facePaint,m).rgb;
-  albedo=mix(albedo,tint*vec3(.94,1.02,1.08)*base,facial*(fract(st.x)>.666?.61:.146));
+  albedo=mix(albedo,tint*vec3(.94,1.02,1.08)*base,facial*(fract(st.x)>.666?.62:.415));
   albedo*=vec3(1.055,1.07,1.09)*(.944+.127*fract(8.321*seed));
   float role=floor(st.x);
   float pores=hash(floor(q*8192.))-.5;
@@ -490,9 +511,9 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
  vec3 hf=normalize(sun+V);
  float rim=pow(sat(1.-abs(dot(V,n))),3.);
  float spec=pow(sat(dot(n,hf)),mix(14.,73.,metal))*sh;
- vec3 sky=mix(vec3(.571,.573,.623),vec3(.664,.67,.683),mourning);
- vec3 direct=mix(vec3(.663,.517,.336),vec3(.539,.469,.369),mourning);
- sky=mix(sky,vec3(.205,.291,.419)+moon*vec3(.064,.079,.084),night);
+ vec3 sky=mix(vec3(.379,.396,.47),vec3(.327,.366,.428),mourning);
+ vec3 direct=mix(vec3(1.27,.839,.481),vec3(.615,.467,.373),mourning);
+ sky=mix(sky,vec3(.119,.187,.354)+moon*vec3(.064,.079,.084),night);
  direct=mix(direct,vec3(.34,.454,.566)*(.16+.78*moon),night);
  vec3 c=albedo*(sky*(.743+.292*n.y)+direct*lum);
 
@@ -505,15 +526,18 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
  float surface=sat(dot(n,V));
  float attenuation=1.-night*.68;
  if(abs(material-4.)<.1){
-    float scatter=sat((nl+.43)/1.43);
+    vec3 wrap=vec3(.49,.21,.084);vec3 scatter=clamp((nl+wrap)/(1.+wrap),0.,1.)*sh;
     float inner=sat(1.-abs(dot(n,V)));
-    c=albedo*(sky*(.76+.22*n.y)+direct*mix(lum,scatter,.28)*.92);
+    c=albedo*(sky*(.76+.22*n.y)+direct*mix(vec3(lum),scatter,.6)*.92);
     c+=albedo*(.13+lightWrap*(.17+.65*closeup))*vec3(1.,.911,.863)*attenuation;
-    c+=vec3(.211,.047,.021)*inner*inner*sat(-nl)*attenuation;
+    c+=vec3(.086,.016,.006)*inner*inner*sat(-nl)*attenuation;
     c+=vec3(1.,.914,.853)*(.163*pow(sat(dot(n,normalize(V+key))),27.)*closeup+.043*surface*pow(lightWrap,4.))*attenuation;
     c*=1.-.21*(1.-smoothstep(1.44,1.53,bind.y))*smoothstep(1.37,1.44,bind.y);
  }else if(abs(material-10.)<.1){
-    c+=vec3(.216,.144,.089)*pow(sat(dot(n,normalize(key+V))),17.)*attenuation;
+    vec3 H=normalize(key+V);
+    vec3 strand=normalize(vec3(.014,1.,.08)-n*dot(n,vec3(.014,1.,.08)));
+    float h=dot(H,strand);
+    c+=(vec3(.122,.079,.044)*exp(-32.*(h+.09)*(h+.09))+vec3(.2,.179,.146)*exp(-115.*(h-.13)*(h-.13)))*sat(dot(n,H))*attenuation;
  }else if(abs(material-8.)<.1)c+=albedo*.368*attenuation;
  else c+=albedo*lightWrap*closeup*.26;
  c+=wet*vec3(1.,.967,.873)*attenuation;
@@ -544,12 +568,12 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
   vec3 dr=vec3(f.x,place.y-.981,f.y);
   c+=albedo*vec3(1.6,.645,.159)*(.9+.10*sin(time*14.+origin.x))*(.514+.486*max(dot(n,-normalize(dr)),0.))*(night+.12)/(1.+dot(dr,dr)*.212);
  }
- c=mix(c,vec3(1.3,.63+.31*noise(place.xz*2.+time),.123),fire);
- float fog=1.-exp(-dist*mix(.0094,.0171,night)*mix(1.,.316,smoothstep(4.,113.,cameraPosition.y)));
- float dust=exp(-max(0.,place.y-1.3)*.382)*smoothstep(4.,81.,dist)*(.211+.216*noise(place.xz*.061+time*.123));
+ c=mix(c,vec3(7.,1.2+1.39*noise(place.xz*2.+time),.094),fire);
+ float fog=1.-exp(-max(dist-3.8,0.)*mix(.0073,.0141,night)*mix(1.,.316,smoothstep(4.,113.,cameraPosition.y)));
+ float dust=exp(-max(0.,place.y-1.3)*.382)*smoothstep(4.,81.,dist)*(.122+.184*noise(place.xz*.061+time*.123));
  fog+=dust*(1.-fog)*(1.-smoothstep(9.,66.,cameraPosition.y));
  c=mix(c,haze(a),min(.996,fog));
- c+=mix(vec3(.244,.133,.05),vec3(.051,.091,.134),night)*pow(a,18.)*(.13+fog);
+ c+=mix(vec3(.244,.133,.05),vec3(.051,.091,.134),night)*pow(a,18.)*(.014+fog);
  gl_FragColor=vec4(grade(c),1.);
  #endif
 }`

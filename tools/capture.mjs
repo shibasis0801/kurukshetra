@@ -17,9 +17,17 @@ export async function capture(entry, mode) {
     h.writeUInt16BE(mark.length + 2, 2)
     const data = Buffer.concat([bytes.subarray(0, 2), h, mark, bytes.subarray(2)])
     const { width, height } = await sharp(data).metadata()
+    let clipped = 0
+    if (/^(play|clash|act[012])$/.test(name)) {
+      const rgb = await sharp(data).removeAlpha().toColourspace('srgb').raw().toBuffer()
+      for (let j = 0; j < rgb.length; j += 3)
+        if (Math.min(rgb[j], rgb[j + 1], rgb[j + 2]) >= 250) clipped++
+      clipped /= width * height
+      if (clipped > 0.02) throw Error('Clipped highlights ' + name + ' ' + clipped)
+    }
     const file = name + '.jpg'
     await writeFile(folder + '/' + file, data)
-    records[file] = { width, height, sha256: createHash('sha256').update(data).digest('hex') }
+    records[file] = { width, height, clipped, sha256: createHash('sha256').update(data).digest('hex') }
   }
   async function publish() {
     const source = await readFile('dist/index.html', 'utf8')

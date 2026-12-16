@@ -1,3 +1,5 @@
+import { finish } from './film.js'
+import { hdrRGB } from './bloom.js'
 import { contacts } from './contact.js'
 import { surfaces } from './surfaces.js'
 import * as T from 'three'
@@ -9,7 +11,7 @@ import { rigMap } from './rig.js'
 import { human } from './people.js'
 import { mount, vehicle, stuff, standard } from './models.js'
 import { field, units } from './field.js'
-import { vertex, terrainVertex, frag, skyFrag, skyVertex } from './light.js'
+import { vertex, terrainVertex, motionFragment, frag, skyFrag, skyVertex } from './light.js'
 
 function landscape() {
   const n = 392,
@@ -98,6 +100,7 @@ export function world(canvas) {
   })
   gl.info.autoReset = false
   const scene = new T.Scene(),
+    trails = new T.Scene(),
     cam = new T.PerspectiveCamera(54, 1, 0.056, 880),
     light = new T.OrthographicCamera(-22, 22, 22, -22, 1, 312)
   const sparks = embers(scene)
@@ -134,6 +137,8 @@ export function world(canvas) {
     previousPose: v(),
     stridePose: new T.Vector2(),
     lightPass: 0,
+    priorVP: new T.Matrix4(),
+    motionSize: new T.Vector2(),
   }
   const uniforms = Object.fromEntries(Object.entries(state).map(([k, value]) => [k, { value }]))
   let dirty = true
@@ -175,8 +180,21 @@ export function world(canvas) {
   post.add(screen)
   const display = new T.Vector2(),
     raw = new T.Vector2()
-  const resolve = reconstruction(gl, cam, post, quad, screen)
+  const resolve = reconstruction(gl, cam, post, quad, screen, state.priorVP)
+  const film = finish(gl, post, quad, screen)
+  const fmt = gl.extensions.has('EXT_color_buffer_float') ? hdrRGB(gl) : {}
+  const smooth = new T.WebGLRenderTarget(2, 2, {
+    ...fmt,
+    samples: Math.min(4, gl.capabilities.maxSamples),
+  })
+  const framed = new T.WebGLRenderTarget(2, 2, { ...fmt, depthBuffer: false })
+  const velocity = new T.WebGLRenderTarget(2, 2, {
+    type: T.HalfFloatType,
+    minFilter: T.NearestFilter,
+    magFilter: T.NearestFilter,
+  })
   const color = new T.WebGLRenderTarget(2, 2, {
+    ...fmt,
     depthTexture: new T.DepthTexture(2, 2, T.UnsignedIntType),
   })
   const lens = new T.ShaderMaterial({
@@ -197,7 +215,7 @@ export function world(canvas) {
    float z=texture2D(zMap,st).r;
    float mask=smoothstep(.968,.984,z);
    if(mask>.001){
-     vec3 light=c*c;
+     vec3 light=c;
      float w=1.;
      vec2 disc=vec2(1.,0.);
      for(int i=0;i<24;i++){
@@ -205,10 +223,10 @@ export function world(canvas) {
        vec2 pt=st+pixel*disc*sqrt(float(i)+.5)*mask;
        float k=smoothstep(.963,.975,texture2D(zMap,pt).r);
        vec3 b=texture2D(frame,pt).rgb;
-       light+=b*b*k;
+       light+=b*k;
        w+=k;
      }
-     c=mix(c,sqrt(light/w)*vec3(.873,.815,.766),mask);
+     c=mix(c,(light/w)*vec3(.873,.815,.766),mask);
    }
    float v=length((st-vec2(.66,.546))*vec2(1.35,1.));
    gl_FragColor=vec4(c*(1.-.31*smoothstep(.29,.79,v)),1.);
@@ -232,21 +250,13 @@ export function world(canvas) {
     if (!temporal || ms > 112 || ms < 3 || quality === 'ultra') return
     total += ms
     since++
-    if (since < 40) return
+    if (since < 180) return
     let avg = total / since
     since = total = 0
-    const diff = avg > 19.2 ? -192 : avg < 17.4 ? 128 : 0
+    const diff = avg > 19.2 ? -192 : avg < 13.8 ? 128 : 0
     if (avg > 18.9) miss++
     else miss = Math.max(0, miss - 1)
-    if (quality === 'auto' && miss >= 3 && display.x > 4000) {
-      // Keep the existing canvas so the compositor never needs to rebuild its swapchain mid-fight.
-      miss = 0
-      display.set(Math.round(w * 0.5), Math.round(h * 0.5))
-      resolution = Math.min(2176, display.x)
-      scale()
-      return
-    }
-    const target = clamp(resolution + diff, mobile ? 800 : 1344, mobile ? 1392 : 2560)
+    const target = clamp(resolution + diff, mobile ? 800 : 1344, mobile ? 1392 : min(w, 2176))
     if (target !== resolution) {
       resolution = target
       scale()
@@ -337,6 +347,8 @@ export function world(canvas) {
     let mats = matrices.get(type)
     if (!mats) {
       mats = [material(vertex, frag, flags), material(vertex, frag, { ...flags, SHADOW: 1 })]
+      if (flags.PERSON || flags.ANIMAL)
+        mats.push(material(vertex, motionFragment, { ...flags, MOTION: 1 }))
       if (closed) for (const m of mats) m.side = T.FrontSide
       matrices.set(type, mats)
     }
@@ -371,6 +383,11 @@ export function world(canvas) {
       n: 0,
       views: new Map([[template.key, geom]]),
       visible: false,
+    }
+    if (dyn && template.mats[2]) {
+      b.ghost = new T.Mesh(geom, template.mats[2])
+      b.ghost.visible = b.ghost.frustumCulled = false
+      trails.add(b.ghost)
     }
     all.push(b)
     return b
@@ -544,6 +561,7 @@ export function world(canvas) {
     }
     for (const b of dynamic) {
       b.visible = b.m.visible = b.n > 0
+      if (b.ghost) b.ghost.visible = b.visible
       if (!b.n) continue
       b.geom.instanceCount = b.n
       b.attr.clearUpdateRanges()
@@ -564,18 +582,27 @@ export function world(canvas) {
         for (const m of model.mats)
           if (!seen.has(m)) {
             seen.add(m)
-            scratch.add(new T.Mesh(attach(model, attr), m))
+            const geo = attach(model, attr)
+            geo.instanceCount = 1
+            const mesh = new T.Mesh(geo, m)
+            mesh.frustumCulled = false
+            scratch.add(mesh)
           }
       }
     }
     for (const m of [sky, soil, sparks.mesh, screen]) scratch.add(new T.Mesh(m.geometry, m.material))
-    scratch.add(new T.Mesh(screen.geometry, lens))
+    for (const target of [rt,broad])gl.initRenderTarget(target)
     await gl.compileAsync(scratch, cam)
-    for (const target of [rt, color]) {
+    state.motionSize.set(2, 2)
+    const warmTarget = new T.WebGLRenderTarget(4, 4)
+    for (const target of [warmTarget, color, smooth]) {
       gl.setRenderTarget(target)
       await gl.compileAsync(scratch, cam)
+      gl.render(scratch, cam)
       gl.setRenderTarget(null)
     }
+    warmTarget.dispose()
+    film(color.texture, 2, 2, 0)
     prewarmed = gl.info.programs.length
   }
   let broadDirty = true
@@ -672,8 +699,8 @@ export function world(canvas) {
     const cap = q === 'photo' ? 1920 : q === 'fast' ? 1920 : q === 'balanced' ? 2560 : 3840
     const px = q === 'photo' ? 2073600 : q === 'fast' ? 2073600 : mobile ? 2500000 : 8294400
     const desired = q === 'photo' ? 1920 : innerWidth * devicePixelRatio
-    w = q === 'photo' ? 1920 : Math.round(min(cap, limit, limit * a, Math.sqrt(px * a), desired))
-    h = q === 'photo' ? 1080 : Math.round(w / a)
+    w = q === 'photo' ? 2112 : Math.round(min(cap, limit, limit * a, Math.sqrt(px * a), desired))
+    h = q === 'photo' ? 1272 : Math.round(w / a)
     if (gl.domElement.width !== w || gl.domElement.height !== h) gl.setSize(w, h, false)
     w = gl.domElement.width
     h = gl.domElement.height
@@ -684,10 +711,13 @@ export function world(canvas) {
     temporal = q !== 'photo' && q !== 'fast' && (!mobile || q === 'balanced')
     if (q === 'ultra') resolution = min(3328, w)
     else resolution = min(mobile ? 1272 : 2176, w)
-    if (temporal) scale()
-    else {
+    if (temporal) {
+      scale()
+      smooth.setSize(2, 2)
+    } else {
       raw.set(w, h)
       resolve.reset()
+      velocity.setSize(2, 2)
     }
     since = total = 0
   }
@@ -720,18 +750,35 @@ export function world(canvas) {
       gl.render(scene, cam)
       gl.setRenderTarget(null)
       lens.uniforms.pixel.value.set((0.0021 * h) / w, 0.0021)
+      framed.setSize(w, h)
+      gl.setRenderTarget(framed)
       screen.material = lens
       gl.render(post, quad)
+      film(framed.texture, w, h, world.act)
       resolve.reset()
       return
     }
+    if (framed.width > 2) framed.setSize(2, 2)
     if (temporal) {
       if (color.width !== raw.x || color.height !== raw.y) color.setSize(raw.x, raw.y)
-      resolve.begin(color, display, raw, cut)
+      velocity.setSize(Math.ceil(raw.x * 0.5), Math.ceil(raw.y * 0.5))
+      state.motionSize.set(velocity.width, velocity.height)
+      resolve.begin(color, display, raw, cut, velocity)
+      gl.setRenderTarget(velocity)
+      gl.setClearColor(0, 0)
+      gl.render(trails, cam)
+      gl.setClearColor(0, 1)
       gl.setRenderTarget(color)
       gl.render(scene, cam)
-      resolve.resolve()
-    } else gl.render(scene, cam)
+      film(resolve.resolve(), display.x, display.y, world.act, 0.48)
+    } else {
+      const target = quality === 'photo' ? color : smooth
+      if (target === smooth && color.width > 2) color.setSize(2, 2)
+      target.setSize(w, h)
+      gl.setRenderTarget(target)
+      gl.render(scene, cam)
+      film(target.texture, w, h, world.act, 0.25)
+    }
   }
   function photograph(t, age) {
     const dest = document.createElement('canvas')
@@ -743,9 +790,9 @@ export function world(canvas) {
       resize('photo')
       for (let y = 0; y < 4320; y += 1080)
         for (let x = 0; x < 7680; x += 1920) {
-          cam.setViewOffset(7680, 4320, x, y, 1920, 1080)
+          cam.setViewOffset(7680, 4320, x - 96, y - 96, 2112, 1272)
           draw(t, age)
-          ctx.drawImage(canvas, x, y)
+          ctx.drawImage(canvas, 96, 96, 1920, 1080, x, y, 1920, 1080)
         }
     } finally {
       cam.clearViewOffset()
@@ -768,6 +815,9 @@ export function world(canvas) {
         cells: cells.length,
         shaders: gl.info.programs.length,
         prewarmed,
+        hdr: fmt.type === T.UnsignedInt101111Type ? 'R11G11B10F' : fmt.type ? 'RGBA16F' : 'RGBA8',
+        msaa: temporal ? 0 : smooth.samples,
+        motion: temporal ? state.motionSize.toArray() : null,
         geometries: geometries.size,
         actors: actors.length,
       }
