@@ -1,3 +1,4 @@
+import { streaks } from './streaks.js'
 import { finish } from './film.js'
 import { hdrRGB } from './bloom.js'
 import { contacts } from './contact.js'
@@ -70,11 +71,13 @@ function footprints(list) {
   t.needsUpdate = true
   return t
 }
-const person = new Set([...units, 'hero0', 'hero1', 'hero2', 'hero3'])
+const specialists = ['lancer', 'brute', 'archer']
+const person = new Set([...units, ...specialists, 'hero0', 'hero1', 'hero2', 'hero3'])
 function asset(kind, d) {
   if (kind.startsWith('rest-')) return recumbent(kind === 'rest-elephant', d)
   if (goods.has(kind)) return baked(kind, d)
   if (kind === 'far') return baked('guard', 2)
+  if (specialists.includes(kind) && d > 0) return baked('guard', d - 1)
   if (person.has(kind) && d > 0) return baked(kind, d - 1)
   if (person.has(kind)) return human(kind, d)
   if (kind === 'horse' || kind === 'elephant') return mount(kind === 'elephant', d)
@@ -104,7 +107,8 @@ export function world(canvas) {
     trails = new T.Scene(),
     cam = new T.PerspectiveCamera(54, 1, 0.056, 880),
     light = new T.OrthographicCamera(-22, 22, 22, -22, 1, 312)
-  const sparks = embers(scene)
+  const sparks = embers(scene),
+    ribbons = streaks(scene)
   const mapSide = mobile ? 768 : 1536
   const depth = new T.DepthTexture(mapSide, mapSide, T.UnsignedIntType)
   const rt = new T.WebGLRenderTarget(mapSide, mapSide, { depthTexture: depth })
@@ -277,6 +281,7 @@ export function world(canvas) {
     drawFrame = 0,
     prewarmed = 0
   const types = [
+    ...specialists,
     'guard',
     'carrier',
     'prince',
@@ -418,6 +423,7 @@ export function world(canvas) {
   }
   function level(k, dd, actor) {
     if (k.startsWith('hero')) return get(k, 0)
+    if (specialists.includes(k) && dd < 15) return get(k, 0, dd < 3.1)
     if (person.has(k))
       return dd > 45
         ? get('far', 2)
@@ -604,7 +610,8 @@ export function world(canvas) {
           }
       }
     }
-    for (const m of [sky, soil, sparks.mesh, screen]) scratch.add(new T.Mesh(m.geometry, m.material))
+    for (const m of [sky, soil, sparks.mesh, ribbons.mesh, screen])
+      scratch.add(new T.Mesh(m.geometry, m.material))
     for (const target of [rt, broad]) gl.initRenderTarget(target)
     await gl.compileAsync(scratch, cam)
     state.motionSize.set(2, 2)
@@ -656,7 +663,7 @@ export function world(canvas) {
       light.projectionMatrix,
       light.matrixWorldInverse,
     )
-    sky.visible = soil.visible = sparks.mesh.visible = false
+    sky.visible = soil.visible = sparks.mesh.visible = ribbons.mesh.visible = false
     for (const b of all) b.m.visible = false
     buckets.length = 0
     for (const c of cells) {
@@ -757,6 +764,7 @@ export function world(canvas) {
     shadows(true, sun)
     if (cam.position.y < 37) shadows(false, sun)
     sparks.draw(world, cam.position, t, raw.y)
+    ribbons.draw(world, cam.position)
     dirty = false
     if (portrait) {
       color.setSize(w, h)

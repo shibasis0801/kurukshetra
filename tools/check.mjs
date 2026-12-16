@@ -152,17 +152,40 @@ try {
       await page.waitForFunction(() => window.game.report().audio?.decoded === 8)
       await page.waitForFunction(() => window.game.report().audio?.peak > 0)
       console.log('audio', (await report()).audio)
+      assert.equal((await report()).hp, 104)
+      await page.waitForFunction(
+        () => {
+          const g = window.game.report()
+          return g.active > 0 && g.distance < 14
+        },
+        {},
+        { timeout: 24000 },
+      )
       if (mobile) {
         await page.locator('#gift').tap()
-        await page.locator('#hit').tap()
+        await delay(840)
+        await page.locator('#heavy').tap()
+        await delay(920)
+        for (let tap = 0; tap < 9 && !(await report()).won; tap++) {
+          await page.locator('#hit').tap()
+          await delay(364)
+        }
       } else {
         await page.keyboard.press('v')
         await page.keyboard.down('f')
       }
-      await delay(580)
+      await delay(1240)
       await page.keyboard.up('f')
+      if (!mobile) {
+        await page.keyboard.down('x')
+        await page.waitForFunction(() => window.game.report().draw > 0.08, null, { timeout: 5200 })
+        await shot('draw')
+        await page.keyboard.up('x')
+        await page.keyboard.down('f')
+      }
       await page.keyboard.press('r')
       await page.waitForFunction(() => window.game.report().won > 0)
+      await page.keyboard.up('f')
       await shot('clash')
       await page.keyboard.press('g')
       await delay(412)

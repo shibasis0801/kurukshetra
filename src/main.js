@@ -516,12 +516,24 @@ async function start() {
     marker('rival', see ? target : null, 2.116, true)
     if (see) {
       $('rival').querySelector('span').textContent =
-        (g.lock ? '◆  ' : '') + (target.boss ? 'Kuru captain' : 'Kaurava')
+        (g.lock ? '◆  ' : '') + (target.boss ? target.name + ' · Kuru captain' : target.name)
       $('rival').querySelector('i').style.width = clamp(target.hp / target.life) * 100 + '%'
     }
-    const threat = g.threats.find((b) => b.wind > 0 && !b.down && dis(h, b) < 2.4)
-    $('cue').hidden = !threat || rest || sky || finish
-    if (threat) text('cue', threat.side < 0 ? '‹  Guard' : 'Guard  ›')
+    let threat = null
+    for (const e of g.threats) if (e.wind > 0 && !e.down && (!threat || threat.wind > e.wind)) threat = e
+    marker('cue', rest || sky || finish ? null : threat, 1.31, true)
+    if (threat) {
+      const label = threat.archer
+        ? 'Evade'
+        : threat.brute || (threat.boss && threat.hp < threat.life * 0.5)
+          ? 'Break'
+          : 'Guard'
+      text('cue', threat.side < 0 ? '‹  ' + label : label + '  ›')
+      const c = $('cue')
+      c.style.setProperty('--beat', (1 - threat.wind / threat.windTime) * 360 + 'deg')
+      c.classList.toggle('open', threat.wind <= 0.226)
+      c.classList.toggle('left', threat.side < 0)
+    }
     $('next').hidden = !finish || sky
     if (finish)
       text('next', (touch ? '' : 'Enter  ·  ') + (scene === 2 ? 'Who remains  →' : 'Continue  →'))
@@ -533,7 +545,7 @@ async function start() {
       sky
         ? `${key('sight')} Return  ·  ${key('focus')} Next division  ·  Scroll Altitude`
         : g.age < 16
-          ? `${['forward', 'left', 'back', 'right'].map(key).join('')} Move   ·   Click  Strike   ·   Right click  Guard   ·   ${key('dodge')} Dodge   ·   ${key('lock')} Lock   ·   ${key('help')} Carry`
+          ? `${['forward', 'left', 'back', 'right'].map(key).join('')} Move   ·   Click  Strike   ·   Shift + Click  Heavy   ·   Right click  Guard   ·   ${key('dodge')} Dodge   ·   ${key('lock')} Lock   ·   ${key('help')} Carry`
           : `${key('sight')} Sight   ·   ${key('focus')} Standard   ·   ${key('photo')} Photo   ·   Esc  Pause`,
     )
   }
@@ -542,7 +554,7 @@ async function start() {
     const input = io.sample(dt)
     if (!playing()) return
     const hero = run.hero
-    if (input.strike && !sky) run.action('strike', yaw)
+    if ((input.strike || input.heavy) && !sky) run.action(input.heavy ? 'heavy' : 'strike', yaw)
     if (sky) {
       const speed = (input.sprint ? 72 : 35) * dt
       eye.x = clamp(eye.x + speed * (input.side * cos(yaw) - input.forward * sin(yaw)), -170, 170)
@@ -559,11 +571,37 @@ async function start() {
         yaw += angle(yaw, diff) * (1 - Math.exp(-dt * 8.9))
       }
       if (orbitStart) yaw = (performance.now() - orbitStart) * 0.001 * PI
+      const impulse = cfg.reduced ? 0 : run.kick
+      const fov = 54 + impulse * 3.6 - (cfg.reduced ? 0 : Math.min(1, run.draw * 3.7) * 7)
+      if (Math.abs(cam.fov - fov) > 0.01) {
+        cam.fov = fov
+        cam.updateProjectionMatrix()
+      }
       const d = zoom * cos(pitch),
         bob = cfg.reduced ? 0 : 0.082 * sin(time * 40) * run.damage + 0.052 * cos(time * 33) * run.flash
       let x = hero.x + d * sin(yaw) + 0.488 * cos(yaw),
         z = hero.z + d * cos(yaw) - 0.488 * sin(yaw)
-      cam.position.set(x, max(ground(x, z) + 0.342, hero.y + 1.481 + zoom * sin(pitch) + bob), z)
+      let pull = 1
+      const dx = x - hero.x,
+        dz = z - hero.z
+      for (const [a, b, r] of run.world.solid) {
+        if (abs(a - hero.x) > zoom + r || abs(b - hero.z) > zoom + r) continue
+        const t = clamp(((a - hero.x) * dx + (b - hero.z) * dz) / (dx * dx + dz * dz))
+        const q = (a - hero.x - t * dx) ** 2 + (b - hero.z - t * dz) ** 2
+        if (q < (r + 0.13) ** 2)
+          pull = min(pull, max(0.19, t - Math.sqrt(((r + 0.13) ** 2 - q) / (dx * dx + dz * dz))))
+      }
+      x = hero.x + pull * dx
+      z = hero.z + pull * dz
+      const recoil = impulse * run.kickSide * 0.125 * sin(time * 52)
+      cam.position.set(
+        x + recoil * cos(yaw),
+        max(
+          ground(x, z) + 0.342,
+          hero.y + 1.481 + pull * zoom * sin(pitch) + bob + impulse * 0.066 * cos(time * 47),
+        ),
+        z - recoil * sin(yaw),
+      )
       cam.rotation.set(-pitch, yaw, 0, 'YXZ')
     }
     age = run.age
@@ -581,7 +619,7 @@ async function start() {
       sfx.effect('drum')
       lastBeat = time + 0.723
     }
-    if (run.hero.hp <= 0) panel('pause')
+    if (run.death >= 1.2) panel('pause')
     if (time - lastSave > 3.21) {
       persist()
       lastSave = time
@@ -662,6 +700,11 @@ async function start() {
         sight: sky,
         stamina: run?.hero.stamina,
         parries: run?.parries,
+        active: run?.threats.filter((e) => !e.hidden && !e.down).length,
+        incoming: run?.threats.filter((e) => !e.down && e.wind > 0).length,
+        distance: run?.nextEnemy() ? dis(run.hero, run.nextEnemy()) : null,
+        airborne: run?.world.arrows.filter((e) => !e.stuck).length,
+        draw: run?.draw,
         age: +age.toFixed(2),
         ms: loadMs,
         fighter: run?.stats.name,

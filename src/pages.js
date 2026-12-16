@@ -31,14 +31,14 @@ const fx = [
 export function pages(tab, a, game, cfg, record, dead) {
   const title = chapters[a.world.act]
   if (tab === 'controls')
-    return `<h2>Controls</h2><p>Move the mouse to look. Click to strike, hold the right button to guard and use the wheel to change distance. A guard begun just as a warning closes can turn the clash. If mouse capture is unavailable, drag to turn.</p>
+    return `<h2>Controls</h2><p>Move the mouse to look. Click to strike, hold the right button to guard and use the wheel to change distance. Face an attacker, move toward the indicated side and begin guarding as the arc closes to parry. Heavy blows break an ordinary guard. Hold Shift with Strike for a heavy attack. As Arjuna, hold Heavy to draw and release it to fire. A close strike creates space. Satyaki can evade mid-chain at reduced cost. If mouse capture is unavailable, drag to turn.</p>
  <small>Choose a key below to reassign it. Escape cancels. Use 1, 2 or 3 to replay a phase, Enter to continue, and Escape to pause.</small>
  ${Object.keys(commands)
    .map((k) =>
      line(commands[k], '<button data-bind="' + k + '"><kbd>' + keyName(cfg.keys[k]) + '</kbd></button>'),
    )
    .join('')}
- <h3>Touch and controller</h3><p>Drag the left circle to move and the right side to look. Pinch to zoom. On a controller, move and look with the two sticks. Use X to strike, A to dodge, B to carry, Y to rally, LB to guard and RB for sight. Press the right stick to lock on, D-pad up for your power, and Start to pause.</p>`
+ <h3>Touch and controller</h3><p>Drag the left circle to move and the right side to look. Pinch to zoom. Tap Heavy for a stronger attack or hold it to draw as Arjuna. On a controller, move and look with the two sticks. Use X to strike, RT for Heavy, A to dodge, B to carry, Y to rally, LB to guard and RB for sight. Press the right stick to lock on, D-pad up for your power, and Start to pause.</p>`
   if (tab === 'settings')
     return `<h2>Picture and sound</h2><label>Graphics<select id="quality">${[
       ['auto', 'Adaptive'],

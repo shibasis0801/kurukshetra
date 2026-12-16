@@ -154,6 +154,27 @@ function regalia(f, role) {
         f.oval(x, y, z, 0.019, 0.027, 0.019, i % 2 ? 0x8a3519 : g, 1)
       }
     }
+    f.j = 2
+    f.rod([-0.179, 0.928, 0.184], [0.197, 1.475, 0.199], 0.074, 0x73391e, 0, 0.097)
+    for (const t of [0.03, 0.17, 0.88, 0.97])
+      f.ring(
+        -0.179 + 0.376 * t,
+        0.928 + 0.547 * t,
+        0.189,
+        0.074 + 0.023 * t,
+        0.008,
+        g,
+        1,
+        PI * 0.5,
+        0,
+        -0.616,
+      )
+    for (let j = 0; j < 8; j++) {
+      const x = 0.167 + 0.041 * cos(j * 2.4),
+        z = 0.195 + 0.064 * sin(j * 2.4)
+      f.rod([x, 1.446, z], [x + 0.117, 1.644 + j * 0.008, z], 0.006, wood)
+      f.oval(x + 0.091, 1.601 + j * 0.008, z, 0.014, 0.048, 0.01, j % 2 ? g : white, 0, 0, 0, -0.55)
+    }
   } else if (role === 1) {
     f.rod([0.213, 0.776, 0.035], [0.336, 0.964, -0.622], 0.024, brass, 1, 0.038, 19)
     f.oval(0.352, 0.98, -0.715, 0.183, 0.174, 0.173, g, 1, 0, 0, 0, 26)
@@ -163,23 +184,33 @@ function regalia(f, role) {
     for (let i = 0; i < 3; i++) f.ring(0.278, 0.842, 0.019, 0.332 - i * 0.065, 0.027, g, 1, 0, PI / 2)
     f.oval(0.275, 0.842, 0.019, 0.089, 0.335, 0.336, 0x883721, 1)
     f.oval(0.351, 0.842, 0.019, 0.041, 0.139, 0.14, g, 1)
+    f.j = 7
+    f.rod([-0.32, 0.67, 0.61], [-0.153, 1.14, -1.17], 0.022, wood)
+    f.rod([-0.153, 1.14, -1.17], [-0.127, 1.213, -1.45], 0.059, 0xcdc8bc, 1, 0.002, 8)
   } else {
     for (let i of [-1, 1]) {
       f.j = i === 1 ? 10 : 7
-      f.rod(
-        [0.218 * i, 0.793, i === 1 ? 0.034 : -0.139],
-        [0.396 * i, 1.13, -0.644],
-        0.028,
-        g,
-        1,
-        0.016,
-        16,
-      )
+      const curve = (t) => [
+        i * (0.218 + 0.177 * t + 0.129 * t * t),
+        0.793 + 0.39 * t - 0.105 * sin(PI * t),
+        (i === 1 ? 0.034 : -0.139) - 0.849 * t,
+      ]
+      for (let j = 0; j < 14; j++) {
+        f.rod(curve(j / 14), curve((j + 1) / 14), 0.027, g, 1, j === 13 ? 0.001 : 0.027, 7)
+        const edge = (t) => {
+          let p = curve(t)
+          p[1] += 0.018
+          return p
+        }
+        f.rod(edge(j / 14), edge((j + 1) / 14), 0.012, 0xe1e0d4, 1, j === 13 ? 0.001 : 0.012, 6)
+      }
       f.ring(0.241 * i, 0.842, i === 1 ? -0.043 : -0.203, 0.091, 0.016, g, 1, 0.8, 0.36)
     }
   }
 }
 export function human(kind, d) {
+  const enemy = { archer: 0, lancer: 2, brute: 1 }[kind]
+  if (enemy !== undefined) kind = 'guard'
   const role = kind.startsWith('hero') ? Number(kind.at(-1)) : -1
   if (role >= 0) kind = role === 1 ? 'guard' : 'prince'
   const f = new Form(d),
@@ -201,8 +232,9 @@ export function human(kind, d) {
     }
   }
   dress(f, kind, role)
-  if (role >= 0) regalia(f, role)
-  if ((kind === 'guard' || kind === 'prince') && role < 0) {
+  if (enemy !== undefined) regalia(f, enemy)
+  else if (role >= 0) regalia(f, role)
+  if ((kind === 'guard' || kind === 'prince') && role < 0 && enemy === undefined) {
     f.j = 10
     f.rod([0.244, 0.808, 0.019], [0.289, 1.286, -0.346], 0.028, 0xa0a6ab, 1, 0.009)
     f.oval(0.253, 0.91, -0.045, 0.072, 0.028, 0.036, gold, 1)

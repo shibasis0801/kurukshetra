@@ -6,6 +6,7 @@ export const bindings = {
   right: 'KeyD',
   sprint: 'ShiftLeft',
   strike: 'KeyF',
+  heavy: 'KeyX',
   power: 'KeyV',
   lock: 'KeyL',
   block: 'KeyC',
@@ -24,6 +25,7 @@ export const commands = {
   right: 'Move right',
   sprint: 'Sprint',
   strike: 'Strike',
+  heavy: 'Heavy attack or charged draw',
   power: 'Hero power',
   lock: 'Target lock',
   block: 'Guard',
@@ -72,7 +74,7 @@ export function input(canvas, options, api) {
     }
     if (!held.has(k)) {
       held.add(k)
-      api.action(k)
+      api.action(k === 'strike' && held.has('sprint') ? 'heavy' : k)
     }
   }
   function look(x, y, speed) {
@@ -243,7 +245,7 @@ export function input(canvas, options, api) {
         'block',
         'sight',
         'block',
-        'strike',
+        'heavy',
         'focus',
         'pause',
         'sprint',
@@ -272,6 +274,8 @@ export function input(canvas, options, api) {
       sprint: h('sprint') || hypot(joyX, joyY) > 0.94,
       block: h('block'),
       strike: h('strike'),
+      heavy: h('heavy') || (h('sprint') && h('strike')),
+      aim: h('heavy') || (h('sprint') && h('strike')),
     }
   }
   return {

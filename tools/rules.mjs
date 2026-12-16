@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { actionPose, contact, strikePose } from '../src/choreography.js'
 import './poses.mjs'
+import { trial } from './playbot.mjs'
 import { field } from '../src/field.js'
 import { battle, roster } from '../src/battle.js'
 const dt = 1 / 30,
@@ -22,74 +23,68 @@ for (const act of [1, 2]) {
   assert.ok(w.entries.some((e) => e.model === 'rest-horse'))
   assert.ok(w.entries.every((e) => !['elephant', 'horse', 'ruin'].includes(e.kind) || e.tilt === 0))
 }
-function go(b, p) {
-  const h = b.hero,
-    dx = p.x - h.x,
-    dz = p.z - h.z
-  return { ...still, side: dx, forward: -dz }
-}
+let noBlockLosses = 0
 for (let role = 0; role < 4; role++) {
   const rec = record(role)
   for (let i = 0; i < 3; i++) {
-    const events = []
-    let b = battle(field(i), rec, (k) => events.push(k))
-    let truce = 0,
-      moon = false
-    for (let j = 0; j < 3600 && !b.finished && b.hero.hp > 0; j++) {
-      let move = still
-      const rest = b.phase() === 'truce'
-      if (rest) truce++
-      if (b.phase() === 'moon') moon = true
-      if (i > 0 && !b.rescueCount() && (i === 2 || rest || moon)) {
-        if (!b.carried) b.action('help', 0)
-        move = go(b, b.carried ? b.safe : b.reach())
-      } else if (!rest) {
-        if (!b.power) b.action('power', 0)
-        if (!b.special) b.action('call', 0)
-        if (b.won < b.c.goal) b.action('strike', 0)
-        const e = b.nextEnemy()
-        if (e && Math.hypot(e.z - b.hero.z, e.x - b.hero.x) > b.stats.range * 0.8) move = go(b, e)
-      }
-      b.update(dt, move, 0, false)
-      if (j === 70) {
-        const saved = b.serialize(),
-          reload = battle(field(i), rec, () => {}, saved)
-        assert.equal(reload.won, b.won)
-        assert.equal(reload.hero.hp, b.hero.hp)
-        assert.equal(reload.age, b.age)
-      }
-    }
-    console.log(
-      b.stats.name,
-      i + 1,
-      b.phase(),
-      b.won,
-      b.rescueCount(),
-      b.hero.hp,
-      'hp',
-      b.age.toFixed(2),
-      's',
-    )
+    const { b, events, truce, moon } = trial(role, i, rec, true, 30, true)
     assert.equal(b.finished, true)
-    assert.ok(events.includes('hit'))
-    assert.ok(events.includes('clear'))
-    if (i === 1) assert.ok(truce > 565 && moon)
+    assert.ok(events.includes('hit') && events.includes('clear') && events.includes('parry'))
+    if (i === 1) assert.ok(truce > 18 && moon)
     const restored = battle(field(i), rec, () => {}, b.serialize())
     assert.ok(restored.finished && restored.phase() === 'peace')
     assert.equal(restored.nextEnemy(), null)
+    const unguarded = trial(role, i, record(role), false).b
+    if (unguarded.hero.hp === 0) noBlockLosses++
   }
   assert.deepEqual(rec.done, [true, true, true])
   assert.equal(rec.saved.length, 2)
 }
+assert.ok(noBlockLosses / 12 >= 0.8)
+console.log('No-guard losses', noBlockLosses, 'of 12')
 const b = battle(field(0), record(1), () => {})
 for (let i = 0; i < 1200 && b.hero.hp > 0; i++) b.update(dt, still, 0, false)
 assert.equal(b.hero.hp, 0)
-const shield = battle(field(0), record(2), () => {})
-for (let i = 0; i < 255; i++) {
-  let guard = shield.threats.some((e) => e.wind > 0 && e.wind < 0.16)
-  shield.update(dt, { ...still, block: guard }, 0, false)
+function duel(role = 2) {
+  const events = []
+  const b = battle(field(0), record(role), (e) => events.push(e))
+  const e = b.threats[0]
+  Object.assign(e, { hidden: false, start: 0, x: b.hero.x, z: b.hero.z - 1.31, delay: 2 })
+  return { b, e, events }
 }
-assert.ok(shield.parries >= 1)
+for (const [side, rear, perfect] of [
+  [-1, false, true],
+  [1, false, false],
+  [0, false, false],
+  [-1, true, false],
+]) {
+  const { b, e } = duel()
+  if (rear) e.z = b.hero.z + 1.2
+  Object.assign(e, { wind: 0.012, windTime: 0.795, side: -1 })
+  b.update(dt, { ...still, side, block: true }, 0, false)
+  assert.equal(b.parries, Number(perfect))
+  assert.equal(b.hero.hp < b.stats.life, rear)
+}
+{
+  const { b, e, events } = duel(0)
+  e.z = b.hero.z - 12
+  const hp = e.hp
+  b.action('heavy', 0)
+  for (let j = 0; j < 21; j++) b.update(dt, { ...still, aim: 1 }, 0, false)
+  assert.ok(b.draw > 0.25 && b.world.arrows.length === 0)
+  for (let j = 0; j < 4; j++) b.update(dt, still, 0, false)
+  assert.ok(b.world.arrows.length === 1 && e.hp === hp)
+  for (let j = 0; j < 17; j++) b.update(dt, still, 0, false)
+  assert.ok(events.includes('loose') && e.hp < hp && b.world.arrows[0].stuck)
+}
+{
+  const { b, events } = duel(3)
+  b.action('strike', 0)
+  for (let j = 0; j < 7; j++) b.update(dt, still, 0, false)
+  b.action('strike', 0)
+  for (let j = 0; j < 10; j++) b.update(dt, still, 0, false)
+  assert.equal(events.filter((e) => e === 'swing').length, 2)
+}
 console.log('Passed the mission, save, defeat and timed guard checks.')
 
 // Exercise the playable timeline, including a cancelled strike and recovery.
@@ -97,7 +92,8 @@ console.log('Passed the mission, save, defeat and timed guard checks.')
 for (let role = 0; role < 4; role++) {
   const events = []
   const b = battle(field(0), record(role), (event) => events.push(event))
-  const target = b.nextEnemy()
+  const target = b.threats[0]
+  Object.assign(target, { hidden: false, start: 0, delay: 4 })
   target.x = b.hero.x + 0.75
   target.z = b.hero.z - 0.85
   const before = target.hp
@@ -111,7 +107,7 @@ for (let role = 0; role < 4; role++) {
   b.update(tick, still, 0, false)
   assert.ok(target.hp < before)
   assert.ok(b.hero.data[11] >= contact[role])
-  for (let j = 0; j < 72; j++) b.update(tick, still, 0, false)
+  for (let j = 0; j < 84; j++) b.update(tick, still, 0, false)
   assert.equal(events.filter((k) => k === 'strike').length, 1)
   b.action('strike', 0)
   b.update(tick, still, 0, false)
