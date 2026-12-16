@@ -39,6 +39,7 @@ const server = createServer(async (req, res) => {
           '.svg': 'image/svg+xml',
           '.webp': 'image/webp',
           '.mp3': 'audio/mpeg',
+          '.webm': 'audio/webm',
         }[extname(path)] || 'application/octet-stream',
     })
     res.end(file)
@@ -73,6 +74,46 @@ try {
     hasTouch: mobile,
     deviceScaleFactor: 1,
   })
+  if (args.includes('diagnose'))
+    await page.addInitScript(() => {
+      window.longCalls = []
+      const proto = WebGL2RenderingContext.prototype
+      for (const key of [
+        'getProgramInfoLog',
+        'createBuffer',
+        'bindFramebuffer',
+        'clear',
+        'drawElementsInstanced',
+        'drawElements',
+        'drawArrays',
+        'bufferData',
+        'bufferSubData',
+        'useProgram',
+        'texImage2D',
+        'blitFramebuffer',
+        'compileShader',
+        'bindVertexArray',
+        'getProgramParameter',
+        'checkFramebufferStatus',
+        'uniformMatrix4fv',
+      ]) {
+        const orig = proto[key]
+        proto[key] = function (...args) {
+          const t = performance.now()
+          const value = orig.apply(this, args)
+          const dt = performance.now() - t
+          if (dt > 13)
+            window.longCalls.push([
+              key,
+              Math.round(t),
+              Math.round(dt),
+              typeof args[1] === 'number' ? args[1] : null,
+            ])
+          return value
+        }
+      }
+    })
+  const profile = args.includes('cpu') ? await page.context().newCDPSession(page) : null
   const errors = []
   const responseErrors = []
   const report = () => page.evaluate(() => window.game.report())
@@ -149,9 +190,18 @@ try {
     const initialShaders = (await report()).diagnostics.shaders
     assert.ok((await report()).size[0] <= 3840)
     if (!bench) {
-      await page.waitForFunction(() => window.game.report().audio?.decoded === 8)
+      await page.waitForFunction(() => window.game.report().audio?.decoded === 16)
       await page.waitForFunction(() => window.game.report().audio?.peak > 0)
-      console.log('audio', (await report()).audio)
+      const sound = (await report()).audio
+      assert.deepEqual(sound.calls.slice(0, 5), [
+        'Bhishma',
+        'Panchajanya',
+        'Devadatta',
+        'Paundra',
+        'Anantavijaya',
+      ])
+      await page.waitForFunction(() => window.game.report().audio?.score)
+      console.log('audio', sound)
       assert.equal((await report()).hp, 104)
       await page.waitForFunction(
         () => {
@@ -227,6 +277,11 @@ try {
       if (bench) {
         await page.keyboard.down('f')
         await page.keyboard.down('d')
+        if (profile) {
+          await profile.send('Profiler.enable')
+          await profile.send('Profiler.setSamplingInterval', { interval: 1300 })
+          await profile.send('Profiler.start')
+        }
         const result = await page.evaluate(
           async ({ duration, sweep }) => {
             if (sweep) window.game.orbit(true)
@@ -270,12 +325,18 @@ try {
               p99Ms: pct(0.99),
               worstMs: pct(1),
               long,
+              callsOver13: window.longCalls,
               over33: frames.filter((f) => f > 33).length,
               over50: frames.filter((f) => f > 50).length,
             }
           },
           { duration, sweep },
         )
+        if (profile) {
+          const info = await profile.send('Profiler.stop')
+          await writeFile('review/cpu.json', JSON.stringify(info.profile))
+          await profile.detach()
+        }
         await page.keyboard.up('f')
         await page.keyboard.up('d')
         const r = await report()
@@ -290,6 +351,10 @@ try {
         measured.push({ ...r, ...result, gates })
         console.log('measured', JSON.stringify(measured.at(-1)))
       } else console.log('Verified phase', i + 1, initial.quality, initial.size, initial.tri)
+      if (!bench && i === 1) {
+        await page.waitForFunction(() => window.game.report().audio.spatial > 0)
+        assert.ok((await report()).audio.score)
+      }
       await shot('act' + i)
     }
     if (bench)

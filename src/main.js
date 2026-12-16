@@ -67,7 +67,6 @@ async function start() {
     caption = '',
     captionTime = 0,
     was = '',
-    lastBeat = 0,
     previous = 0,
     frames = 0,
     loadMs = 0,
@@ -118,7 +117,7 @@ async function start() {
     captionTime = time + t
   }
   function emit(k, p) {
-    sfx.effect(k)
+    sfx.effect(k, p, record.role)
     if (k === 'rally') message('The line rallies')
     if (k === 'power') message(p)
     if (k === 'parry') message('Perfect guard', 0.82)
@@ -222,7 +221,7 @@ async function start() {
     text('a2', keyName(cfg.keys.call))
     text('era', eras[scene] + '  ·  Pandava')
     text('task', run.finished ? (i === 2 ? 'The field of mourning' : 'The crossing holds') : run.c.name)
-    lastBeat = 0
+
     lastSave = time
     persist()
   }
@@ -615,10 +614,7 @@ async function start() {
       }
       was = p
     }
-    if (!sky && p !== 'truce' && p !== 'peace' && time > lastBeat) {
-      sfx.effect('drum')
-      lastBeat = time + 0.723
-    }
+    sfx.update(run, cam, yaw, sky)
     if (run.death >= 1.2) panel('pause')
     if (time - lastSave > 3.21) {
       persist()

@@ -19,8 +19,15 @@ export async function film(page, shot, report) {
     await page.locator('#begin').click()
     const phase = [0, 0, 1, 2][role]
     if (phase) await page.keyboard.press(String(phase + 1))
-    await page.waitForFunction(() => window.game.report().audio?.decoded === 8)
-    await wait(477)
+    await page.waitForFunction(() => window.game.report().audio?.decoded === 16)
+    await page.waitForFunction(
+      () => {
+        const g = window.game.report()
+        return g.distance && g.distance < 9
+      },
+      null,
+      { timeout: 25000 },
+    )
     await page.mouse.wheel(0, -455)
     await page.evaluate(() => {
       const stream = window.game.recordStream()
@@ -53,14 +60,15 @@ export async function film(page, shot, report) {
     await page.keyboard.down('f')
     await wait(1130)
     await page.keyboard.up('f')
+    await wait(336)
     await page.keyboard.press('v')
-    await wait(859)
+    await wait(1134)
     await page.keyboard.down('a')
     await page.keyboard.press('Space')
     await wait(377)
     await page.keyboard.up('a')
     await page.keyboard.down('f')
-    await wait(933)
+    await wait(1333)
     await page.keyboard.up('f')
     const path = 'review/film-' + role + '.webm'
     const bytes = Buffer.from(await page.evaluate(() => window.stopFilm()), 'base64')
