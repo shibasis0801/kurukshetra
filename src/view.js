@@ -1,6 +1,5 @@
-import {maps} from './materials.js'
 import { contacts } from './contact.js'
-import { assetRequest } from './load.js'
+import { surfaces } from './surfaces.js'
 import * as T from 'three'
 import { v, max, min, clamp, ramp, sin, cos, exp, PI, tau, ground, hypot, abs } from './base.js'
 import { baked, goods } from './baked.js'
@@ -100,11 +99,19 @@ export function world(canvas) {
   gl.info.autoReset = false
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(54, 1, 0.056, 880),
-    light = new T.OrthographicCamera(-22, 22, 22, -22, 1, 165)
+    light = new T.OrthographicCamera(-22, 22, 22, -22, 1, 312)
   const sparks = embers(scene)
-  const mapSide = mobile ? 1024 : 2048
+  const mapSide = mobile ? 768 : 1536
   const depth = new T.DepthTexture(mapSide, mapSide, T.UnsignedIntType)
   const rt = new T.WebGLRenderTarget(mapSide, mapSide, { depthTexture: depth })
+  const broad = new T.WebGLRenderTarget(2048, 2048, {
+    depthTexture: new T.DepthTexture(2048, 2048, T.UnsignedIntType),
+  })
+  for (const map of [broad, rt]) {
+    map.depthTexture.compareFunction = T.LessEqualCompare
+    map.depthTexture.magFilter = map.depthTexture.minFilter = T.LinearFilter
+    map.texture.generateMipmaps = false
+  }
   const contact = contacts()
   const state = {
     soleMap: contact.map,
@@ -118,6 +125,10 @@ export function world(canvas) {
     sun: v(),
     lightMatrix: new T.Matrix4(),
     shadowMap: depth,
+    broadMap: broad.depthTexture,
+    broadMatrix: new T.Matrix4(),
+    advance: 0,
+    pressure: 0,
     printMap: null,
     rigPoses: rigMap(),
     previousPose: v(),
@@ -126,20 +137,7 @@ export function world(canvas) {
   }
   const uniforms = Object.fromEntries(Object.entries(state).map(([k, value]) => [k, { value }]))
   let dirty = true
-  const loader = new T.TextureLoader()
-  const loaded = []
-  for (const [key, name] of Object.entries(maps)) {
-    uniforms[key] = { value: null }
-    const path = 'art/' + name
-    loaded.push(
-      assetRequest(path, (url) => loader.loadAsync(url)).then((t) => {
-        t.wrapS = t.wrapT = T.RepeatWrapping
-        t.anisotropy = key === 'terrainMap' ? 4 : 2
-        uniforms[key].value = t
-        dirty = true
-      }),
-    )
-  }
+  const { ready: surfacesReady, installed, stats: surfaceStats } = surfaces(gl, uniforms)
   function material(vs, fs, defines = {}) {
     return new T.ShaderMaterial({
       vertexShader: vs,
@@ -254,10 +252,61 @@ export function world(canvas) {
       scale()
     }
   }
-  function get(kind, d) {
-    const key = kind + d
-    if (pool.has(key)) return pool.get(key)
-    const geom = asset(kind, d)
+  const geometries = new Map(),
+    templates = new Map(),
+    cells = [],
+    dynamic = [],
+    actors = [],
+    groups = new Map(),
+    numbers = new Map()
+  let indexed = null,
+    entryCount = 0,
+    reindex = true,
+    settled = false,
+    drawFrame = 0,
+    prewarmed = 0
+  const types = [
+    'guard',
+    'carrier',
+    'prince',
+    'woman',
+    'elder',
+    'drummer',
+    'hero0',
+    'hero1',
+    'hero2',
+    'hero3',
+    'far',
+    'horse',
+    'elephant',
+    'tree',
+    'standard',
+    'wagon',
+    'ruin',
+    'wheel',
+    'tuft',
+    'rock',
+    'disc',
+    'kit',
+    'cover',
+    'awning',
+    'pot',
+    'crack',
+    'pyre',
+    ...goods,
+  ]
+  for (const kind of types) numbers.set(kind, numbers.size)
+  const stride = 24
+  function get(kind, d, close = false) {
+    const key = numbers.get(kind) * 8 + d * 2 + (close ? 1 : 0)
+    let template = templates.get(key)
+    if (template) return template
+    const id = key & ~1
+    let model = geometries.get(id)
+    if (!model) {
+      model = asset(kind, d)
+      geometries.set(id, model)
+    }
     const flags =
       kind === 'far'
         ? { HUMAN: 1 }
@@ -269,107 +318,342 @@ export function world(canvas) {
             ? { ANIMAL: 1, BIG: 1 }
             : kind === 'horse'
               ? { ANIMAL: 1 }
-              : {}
+              : kind === 'tree'
+                ? { LEAVES: 1 }
+                : kind === 'pyre'
+                  ? { FLAMES: 1 }
+                  : {}
     if (kind.startsWith('hero')) flags.PLAYER = 1
     if (flags.PERSON && d === 0) flags.EXPRESSION = 1
-    const type = Object.keys(flags).join(',')
+    if (close && flags.HUMAN && !flags.PLAYER) flags.NEAR_FADE = 1
+    const closed =
+      kind === 'rock' ||
+      kind === 'pot' ||
+      kind === 'disc' ||
+      kind === 'wheel' ||
+      goods.has(kind) ||
+      kind === 'far'
+    const type = Object.keys(flags).join(',') + Number(closed)
     let mats = matrices.get(type)
     if (!mats) {
       mats = [material(vertex, frag, flags), material(vertex, frag, { ...flags, SHADOW: 1 })]
+      if (closed) for (const m of mats) m.side = T.FrontSide
       matrices.set(type, mats)
     }
-    const m = new T.Mesh(geom, mats[0])
+    template = { key, k: kind, d, model, mats }
+    templates.set(key, template)
+    return template
+  }
+  function attach(template, attr) {
+    const geo = new T.InstancedBufferGeometry()
+    geo.index = template.model.index
+    Object.assign(geo.attributes, template.model.attributes)
+    const attrs = ['home', 'pose', 'tint', 'oldHome', 'oldAction', 'blendPose']
+    for (let j = 0; j < attrs.length; j++)
+      geo.setAttribute(attrs[j], new T.InterleavedBufferAttribute(attr, 4, j * 4))
+    geo.instanceCount = 0
+    return geo
+  }
+  function instance(template, cap, dyn = false) {
+    const attr = new T.InstancedInterleavedBuffer(new Float32Array(cap * stride), stride, 1)
+    if (dyn) attr.setUsage(T.DynamicDrawUsage)
+    const geom = attach(template, attr),
+      m = new T.Mesh(geom, template.mats[0])
     m.frustumCulled = false
     m.visible = false
     scene.add(m)
-    let b = { m, mats, geom, k: kind, d, records: [], capacity: 0, shadows: 0 }
-    pool.set(key, b)
+    const b = {
+      ...template,
+      cap,
+      attr,
+      m,
+      geom,
+      n: 0,
+      views: new Map([[template.key, geom]]),
+      visible: false,
+    }
     all.push(b)
     return b
   }
-  function flush(b) {
-    const n = b.records.length
-    b.m.visible = n > 0
-    if (!n) return
-    if (n > b.capacity) {
-      if (b.capacity) b.geom.dispose()
-      b.capacity = Math.max(16, 2 ** Math.ceil(Math.log2(n)))
-      b.attr = new T.InstancedInterleavedBuffer(new Float32Array(b.capacity * 12), 12, 1)
-      b.attr.setUsage(T.DynamicDrawUsage)
-      for (const [i, k] of ['home', 'pose', 'tint'].entries())
-        b.geom.setAttribute(k, new T.InterleavedBufferAttribute(b.attr, 4, i * 4))
+  function variant(b, template) {
+    let g = b.views.get(template.key)
+    if (!g) {
+      g = attach(template, b.attr)
+      b.views.set(template.key, g)
     }
-    let i = 0
-    for (let rec of b.records) {
-      if (rec.mobile) moving.push([b, i, rec])
-      b.attr.array.set(rec.data, 12 * i++)
-    }
-    b.attr.needsUpdate = true
-    b.geom.instanceCount = n
+    return g
   }
+  function capacity(b, n) {
+    if (n <= b.cap) return
+    b.cap = 2 ** Math.ceil(Math.log2(n))
+    const old = b.attr
+    b.attr = new T.InstancedInterleavedBuffer(new Float32Array(b.cap * stride), stride, 1)
+    b.attr.array.set(old.array)
+    if (old.usage === T.DynamicDrawUsage) b.attr.setUsage(T.DynamicDrawUsage)
+    for (const g of b.views.values()) {
+      for (const a of Object.values(g.attributes))
+        if (a.isInterleavedBufferAttribute && a.data === old) a.data = b.attr
+      delete g._maxInstanceCount
+    }
+  }
+  function level(k, dd, actor) {
+    if (k.startsWith('hero')) return get(k, 0)
+    if (person.has(k))
+      return dd > 45
+        ? get('far', 2)
+        : dd > 18
+          ? get('guard', 2)
+          : get(k, dd > (actor ? 4.2 : 5.74) ? 1 : 0, dd < 3.1)
+    if (goods.has(k)) return dd > 39 ? null : get(k, dd > 4.8 ? 1 : 0)
+    if (k === 'tree') return get(k, dd < 29 ? 0 : dd < 79 ? 1 : 2)
+    if (k === 'tuft' || k === 'rock') return dd > 54 ? null : get(k, dd > 11 ? 1 : 0)
+    if (k === 'horse' || k === 'elephant') return get(k, dd < 15 ? 0 : dd < 46 ? 1 : 2)
+    if (k === 'standard') return get(k, dd < 21 ? 0 : dd < 72 ? 1 : 2)
+    if (k === 'wheel' || k === 'wagon' || k === 'ruin') return get(k, dd < 11 ? 0 : dd < 36 ? 1 : 2)
+    if (k === 'disc' || k === 'kit') return dd > 84 ? null : get(k, dd > 11 ? 1 : 0)
+    if (k === 'cover') return dd > 188 ? null : get(k, dd < 16 ? 0 : 1)
+    return get(k, dd > 27 ? 1 : 0)
+  }
+  function actorBatch(t) {
+    let b = groups.get(t.key)
+    if (!b) {
+      b = instance(t, t.k === 'far' || t.k === 'guard' ? 768 : t.k.startsWith('hero') ? 2 : 128, true)
+      dynamic.push(b)
+      groups.set(t.key, b)
+    }
+    return b
+  }
+  const cellPool = new Map()
+  function index() {
+    actors.length = 0
+    for (const c of cells) {
+      c.b.m.visible = c.b.visible = false
+      c.b.n = 0
+      c.reset = true
+    }
+    cells.length = 0
+    for (const e of world.entries) {
+      if (e.mobile) {
+        actors.push(e)
+        continue
+      }
+      if (e.hidden) continue
+      const k = e.kind
+      const size =
+        k === 'guard' || k === 'carrier' || k === 'tuft' || k === 'rock' || k === 'cover' ? 32 : 64
+      const key =
+        numbers.get(k) * 65536 + (Math.floor(e.x / size) + 128) * 256 + Math.floor(e.z / size) + 128
+      let c = cellPool.get(key)
+      if (!c) {
+        const b = instance(get(k, 0), 16)
+        c = { b, k, reset: true }
+        cellPool.set(key, c)
+      }
+      const b = c.b
+      if (c.reset) {
+        c.reset = false
+        cells.push(c)
+        c.left = c.right = e.x
+        c.near = c.far = e.z
+      }
+      c.left = min(c.left, e.x)
+      c.right = max(c.right, e.x)
+      c.near = min(c.near, e.z)
+      c.far = max(c.far, e.z)
+      capacity(b, b.n + 1)
+      const a = b.attr.array,
+        j = stride * b.n++
+      a.set(e.data, j)
+      a.set(e.data.slice(0, 4), j + 12)
+    }
+    for (const c of cells) {
+      c.x = (c.left + c.right) * 0.5
+      c.z = (c.near + c.far) * 0.5
+      c.y = ground(c.x, c.z)
+      c.radius = Math.hypot(c.right - c.left, c.far - c.near) * 0.5 + 3
+      c.b.attr.needsUpdate = true
+    }
+    entryCount = world.entries.length
+    indexed = world
+    reindex = false
+    settled = world.settled
+    broadDirty = true
+  }
+  const pairPool = []
   function batch(t) {
+    drawFrame++
     cam.updateMatrixWorld()
     cam.getWorldDirection(dir)
-    const eye = cam.position
-    if (!dirty && t - lastUpdate < 0.14 && origin.distanceToSquared(eye) < 1 && dir.dot(lastDir) > 0.994)
-      return
-    origin.copy(eye)
-    lastDir.copy(dir)
-    lastUpdate = t
-    const limit = Math.cos(Math.atan(Math.tan((cam.fov * PI) / 360) * Math.hypot(cam.aspect, 1)) + 0.235)
-    const lod = quality === 'fast' ? 0.71 : quality === 'photo' ? 1.27 : mobile ? 0.78 : 1
-    moving.length = 0
-    for (let b of all) b.records.length = b.shadows = 0
-    const hi = eye.y > 35,
+    if (indexed !== world || reindex || world.settled !== settled || entryCount !== world.entries.length)
+      index()
+    const eye = cam.position,
+      hi = eye.y > 35,
       far = hi ? 405 : world.act === 1 ? 211 : 349
-    for (let e of world.entries) {
-      if (e.hidden) continue
-      let k = e.kind,
-        dx = e.x - eye.x,
-        dy = e.y - eye.y,
-        dz = e.z - eye.z
-      let dist = Math.sqrt(dx * dx + dy * dy + dz * dz)
-      if (dist > far || (dist > 32 && dir.x * dx + dir.y * dy + dir.z * dz + 7 < limit * dist)) continue
-      let dd = dist / lod,
-        d = 0
-      if (person.has(k)) {
-        if (k.startsWith('hero')) d = 0
-        else if (dd > 47) {
-          k = 'far'
-          d = 2
-        } else if (dd > 19) {
-          k = 'guard'
-          d = 2
-        } else if (dd > (e.mobile ? 4.2 : 5.74)) d = 1
-      } else if (goods.has(k)) {
-        if (dd > 39) continue
-        d = dd > 4.8 ? 1 : 0
-      } else if (k === 'tree') d = dd < 29 ? 0 : dd < 79 ? 1 : 2
-      else if (k === 'tuft' || k === 'rock') {
-        if (dd > 54) continue
-        d = dd > 11 ? 1 : 0
-      } else if (k === 'horse' || k === 'elephant') d = dd < 15 ? 0 : dd < 46 ? 1 : 2
-      else if (k === 'standard') d = dd < 21 ? 0 : dd < 72 ? 1 : 2
-      else if (k === 'wheel' || k === 'wagon' || k === 'ruin') d = dd < 11 ? 0 : dd < 36 ? 1 : 2
-      else if (k === 'disc' || k === 'kit') {
-        if (dd > 84) continue
-        d = dd > 11 ? 1 : 0
-      } else if (k === 'cover') {
-        if (dd > 188) continue
-        d = dd < 16 ? 0 : 1
-      } else d = dd > 27 ? 1 : 0
-      let b = get(k, d)
-      if (dist < 36 && k !== 'tuft' && k !== 'rock' && k !== 'pyre') {
-        let at = b.shadows++
-        b.records.push(e)
-        if (at !== b.records.length - 1) {
-          b.records[b.records.length - 1] = b.records[at]
-          b.records[at] = e
-        }
-      } else b.records.push(e)
+    const limit = Math.cos(Math.atan(Math.tan((cam.fov * PI) / 360) * Math.hypot(cam.aspect, 1)) + 0.18)
+    const lod = quality === 'fast' ? 0.68 : quality === 'photo' ? 1.24 : mobile ? 0.75 : 1
+    moving.length = 0
+    for (const c of cells) {
+      const { b, k, radius: r } = c
+      const x = c.x - eye.x,
+        y = c.y - eye.y,
+        z = c.z - eye.z,
+        d = Math.sqrt(x * x + y * y + z * z)
+      b.visible = b.m.visible = false
+      if (d > far + r || (d > 32 + r && dir.x * x + dir.y * y + dir.z * z + r < limit * d)) continue
+      const dd = Math.max(d - r * 0.19, d * 0.7) / lod
+      const model = level(k, dd, false)
+      if (!model) continue
+      b.m.geometry = b.geom = variant(b, model)
+      b.m.material = model.mats[0]
+      b.geom.instanceCount = b.n
+      b.visible = b.m.visible = true
     }
-    for (let b of all) flush(b)
+    for (const b of dynamic) b.n = 0
+    for (const e of actors) {
+      if (e.hidden) continue
+      const x = e.x - eye.x,
+        y = e.y - eye.y,
+        z = e.z - eye.z,
+        d = Math.sqrt(x * x + y * y + z * z)
+      if (d > far || (d > 32 && dir.x * x + dir.y * y + dir.z * z + 4 < limit * d)) continue
+      const b = actorBatch(level(e.kind, d / lod, true))
+      capacity(b, b.n + 1)
+      const i = b.n++,
+        j = i * stride,
+        a = b.attr.array
+      a.set(e.data, j)
+      const previous = e.drawn || (e.drawn = new Float32Array(8))
+      if (e.lastFrame !== drawFrame - 1) {
+        for (let h = 0; h < 4; h++) previous[h] = e.data[h]
+        previous[4] = e.data[7]
+        previous[5] = e.data[11]
+        previous[6] = e.data[6]
+      }
+      a.set(previous, j + 12)
+      for (let h = 0; h < 4; h++) previous[h] = e.data[h]
+      previous[4] = e.data[7]
+      previous[5] = e.data[11]
+      previous[6] = e.data[6]
+      e.lastFrame = drawFrame
+      const index = moving.length
+      const pair = pairPool[index] || (pairPool[index] = [null, 0, null])
+      pair[0] = b
+      pair[1] = i
+      pair[2] = e
+      moving.push(pair)
+    }
+    for (const b of dynamic) {
+      b.visible = b.m.visible = b.n > 0
+      if (!b.n) continue
+      b.geom.instanceCount = b.n
+      b.attr.clearUpdateRanges()
+      b.attr.addUpdateRange(0, b.n * stride)
+      b.attr.needsUpdate = true
+    }
   }
+  async function warm() {
+    await surfacesReady
+    const scratch = new T.Scene()
+    const attr = new T.InstancedInterleavedBuffer(new Float32Array(stride), stride, 1)
+    const seen = new Set()
+    for (const k of types) {
+      for (const dist of [1, 3.6, 8, 22, 38, 61, 98]) {
+        const model = level(k, dist, false)
+        if (!model) continue
+        if (person.has(k)) actorBatch(model)
+        for (const m of model.mats)
+          if (!seen.has(m)) {
+            seen.add(m)
+            scratch.add(new T.Mesh(attach(model, attr), m))
+          }
+      }
+    }
+    for (const m of [sky, soil, sparks.mesh, screen]) scratch.add(new T.Mesh(m.geometry, m.material))
+    scratch.add(new T.Mesh(screen.geometry, lens))
+    await gl.compileAsync(scratch, cam)
+    for (const target of [rt, color]) {
+      gl.setRenderTarget(target)
+      await gl.compileAsync(scratch, cam)
+      gl.setRenderTarget(null)
+    }
+    prewarmed = gl.info.programs.length
+  }
+  let broadDirty = true
+  const center = v(),
+    direction = v(),
+    right = v(),
+    up = v(),
+    lastCenter = v(1000, 0, 0),
+    zenith = v(0, 1, 0)
+  const buckets = []
+  function shadows(wide, sun) {
+    const radius = wide ? 98 : 22,
+      target = wide ? broad : rt
+    const pitch = (2 * radius) / target.width
+    center.copy(cam.position).addScaledVector(dir, wide ? 13 : 5)
+    if (wide && !broadDirty && center.distanceToSquared(lastCenter) < 36 ** 2) return
+    center.y = ground(center.x, center.z)
+    if (wide) {
+      lastCenter.copy(center)
+      broadDirty = false
+    }
+    direction.copy(sun)
+    if (world.act === 1 && direction.y < 0.12) direction.set(-0.28, 0.28, 0.92).normalize()
+    right.crossVectors(zenith, direction).normalize()
+    up.crossVectors(direction, right)
+    for (const axis of [right, up]) {
+      const t = center.dot(axis)
+      center.addScaledVector(axis, Math.round(t / pitch) * pitch - t)
+    }
+    light.left = light.bottom = -radius
+    light.right = light.top = radius
+    light.position.copy(center).addScaledVector(direction, 152)
+    light.updateProjectionMatrix()
+    light.lookAt(center)
+    light.updateMatrixWorld()
+    uniforms[wide ? 'broadMatrix' : 'lightMatrix'].value.multiplyMatrices(
+      light.projectionMatrix,
+      light.matrixWorldInverse,
+    )
+    sky.visible = soil.visible = sparks.mesh.visible = false
+    for (const b of all) b.m.visible = false
+    buckets.length = 0
+    for (const c of cells) {
+      const k = c.k
+      if (k === 'rock' || k === 'tuft' || k === 'pyre' || goods.has(k)) continue
+      const d = (c.x - center.x) ** 2 + (c.z - center.z) ** 2
+      if (d > (radius + c.radius + 10) ** 2) continue
+      if (!wide && (!person.has(k) || d > 31 ** 2)) continue
+      if (wide && person.has(k) && d < 24 * 24) continue
+      const model = person.has(k) ? get('guard', 2) : level(k, 49, false)
+      if (!model) continue
+      shadowBucket(c.b, model)
+    }
+    if (!wide)
+      for (const b of dynamic) {
+        if (!b.n || b.d > 1) continue
+        shadowBucket(b, get('guard', 1))
+      }
+    gl.setRenderTarget(target)
+    gl.render(scene, light)
+    gl.setRenderTarget(null)
+    sky.visible = soil.visible = true
+    for (const b of buckets) {
+      b.m.geometry = b.geom
+      b.m.material = b.main
+    }
+    for (const b of all) b.m.visible = b.visible
+  }
+  function shadowBucket(b, model) {
+    b.main = b.m.material
+    const g = variant(b, model)
+    g.instanceCount = b.n
+    b.m.geometry = g
+    b.m.material = model.mats[1]
+    b.m.visible = true
+    buckets.push(b)
+  }
+
   function change(act, veil = false) {
     world = field(act, veil)
     cut++
@@ -385,25 +669,20 @@ export function world(canvas) {
     quality = q
     const a = innerWidth / innerHeight,
       limit = min(gl.capabilities.maxTextureSize, 8192)
-    const large = !mobile && limit >= 7680 && (q === 'auto' || q === 'ultra') && interactive
-    const cap =
-      q === 'photo' || large ? 7680 : q === 'fast' ? 1920 : q === 'balanced' ? 3200 : mobile ? 1570 : 2560
-    const px = q === 'photo' || large ? 33177600 : cap * cap * 0.625
-    const desired =
-      q === 'photo' || large
-        ? cap
-        : innerWidth * devicePixelRatio * (q === 'fast' ? (mobile ? 1.33 : 1) : 1.38)
-    w = Math.floor(min(cap, limit, limit * a, Math.sqrt(px * a), desired))
-    h = Math.floor(w / a)
+    const cap = q === 'photo' ? 1920 : q === 'fast' ? 1920 : q === 'balanced' ? 2560 : 3840
+    const px = q === 'photo' ? 2073600 : q === 'fast' ? 2073600 : mobile ? 2500000 : 8294400
+    const desired = q === 'photo' ? 1920 : innerWidth * devicePixelRatio
+    w = q === 'photo' ? 1920 : Math.round(min(cap, limit, limit * a, Math.sqrt(px * a), desired))
+    h = q === 'photo' ? 1080 : Math.round(w / a)
     if (gl.domElement.width !== w || gl.domElement.height !== h) gl.setSize(w, h, false)
     w = gl.domElement.width
     h = gl.domElement.height
     display.set(w, h)
-    cam.aspect = a
+    cam.aspect = w / h
     cam.updateProjectionMatrix()
     dirty = true
     temporal = q !== 'photo' && q !== 'fast' && (!mobile || q === 'balanced')
-    if (q === 'ultra') resolution = 3328
+    if (q === 'ultra') resolution = min(3328, w)
     else resolution = min(mobile ? 1272 : 2176, w)
     if (temporal) scale()
     else {
@@ -427,38 +706,12 @@ export function world(canvas) {
     sun
       .set(0.236, world.act === 1 ? -0.024 + 0.243 * moon : world.act === 0 ? 0.148 : 0.301, -0.972)
       .normalize()
+    uniforms.advance.value = world.advance || 0
+    uniforms.pressure.value = world.pressure || 0
     batch(t)
-    for (const [b, i, e] of moving) {
-      b.attr.array.set(e.data, 12 * i)
-      b.attr.needsUpdate = true
-    }
     if (!portrait) contact.update(t, cam.position, moving, dirty)
-    if ((dirty || t - lastShadow > 0.12) && cam.position.y < 37) {
-      lastShadow = t
-      let p = cam.position.clone().addScaledVector(dir, 7.41)
-      p.y = ground(p.x, p.z)
-      let l = sun.clone()
-      l.y = max(0.369, l.y)
-      light.position.copy(p).addScaledVector(l, 73)
-      light.lookAt(p)
-      light.updateMatrixWorld()
-      uniforms.lightMatrix.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
-      sky.visible = soil.visible = sparks.mesh.visible = false
-      for (let b of all) {
-        b.m.material = b.mats[1]
-        b.m.visible = b.shadows > 0
-        b.geom.instanceCount = b.shadows
-      }
-      gl.setRenderTarget(rt)
-      gl.render(scene, light)
-      gl.setRenderTarget(null)
-      sky.visible = soil.visible = true
-      for (let b of all) {
-        b.m.material = b.mats[0]
-        b.m.visible = b.records.length > 0
-        b.geom.instanceCount = b.records.length
-      }
-    }
+    shadows(true, sun)
+    if (cam.position.y < 37) shadows(false, sun)
     sparks.draw(world, cam.position, t, raw.y)
     dirty = false
     if (portrait) {
@@ -480,36 +733,25 @@ export function world(canvas) {
       resolve.resolve()
     } else gl.render(scene, cam)
   }
-  let streaming = false
-  const installed = []
-  async function stream(q) {
-    if (streaming || mobile || gl.capabilities.maxTextureSize < 8192 || q === 'fast' || q === 'balanced')
-      return
-    streaming = true
+  function photograph(t, age) {
+    const dest = document.createElement('canvas')
+    dest.width = 7680
+    dest.height = 4320
+    const ctx = dest.getContext('2d', { alpha: false })
+    const prior = quality
     try {
-      for (const [k, n] of Object.entries({
-        terrainMap: 'brown_mud_dry',
-        linenMap: 'rough_linen',
-        woodMap: 'wood',
-        detailMap: 'earth-normal',
-      })) {
-        if (installed.includes(n)) continue
-        if (q === 'auto' && installed.length >= 2 && quality !== 'ultra') break
-        const map = await assetRequest('art/' + n + '-8k.jpg', (url) => loader.loadAsync(url))
-        map.wrapS = map.wrapT = T.RepeatWrapping
-        map.anisotropy = k === 'terrainMap' ? 4 : 2
-        await new Promise((done) => requestAnimationFrame(done))
-        const old = uniforms[k].value
-        uniforms[k].value = map
-        old.dispose()
-        installed.push(n)
-        await new Promise((done) => setTimeout(done, 630))
-      }
-    } catch (e) {
-      console.warn('High resolution texture unavailable', e)
+      resize('photo')
+      for (let y = 0; y < 4320; y += 1080)
+        for (let x = 0; x < 7680; x += 1920) {
+          cam.setViewOffset(7680, 4320, x, y, 1920, 1080)
+          draw(t, age)
+          ctx.drawImage(canvas, x, y)
+        }
     } finally {
-      streaming = false
+      cam.clearViewOffset()
+      resize(prior)
     }
+    return dest
   }
   return {
     gl,
@@ -519,7 +761,17 @@ export function world(canvas) {
     change,
     tune,
     scene,
-    stream,
+    photograph,
+    stats() {
+      return {
+        ...surfaceStats(),
+        cells: cells.length,
+        shaders: gl.info.programs.length,
+        prewarmed,
+        geometries: geometries.size,
+        actors: actors.length,
+      }
+    },
     installed,
     get samples() {
       return raw.toArray()
@@ -531,9 +783,8 @@ export function world(canvas) {
       const change = v !== interactive || q !== quality
       interactive = v
       if (change) resize(q)
-      if (v) stream(q)
     },
-    ready: Promise.all(loaded),
+    ready: warm(),
     get world() {
       return world
     },
@@ -544,7 +795,7 @@ export function world(canvas) {
       return [w, h]
     },
     refresh() {
-      dirty = true
+      reindex = dirty = true
     },
   }
 }

@@ -313,11 +313,9 @@ async function start() {
     if (shot) return
     shot = true
     try {
-      const old = app.quality
-      app.resize('photo')
-      app.draw(time, run.age)
-      const [w, h] = app.size
-      canvas.toBlob(
+      const picture = app.photograph(time, run.age)
+      const { width: w, height: h } = picture
+      picture.toBlob(
         (file) => {
           if (!file) {
             message('Photo unavailable')
@@ -333,7 +331,6 @@ async function start() {
         'image/jpeg',
         0.96,
       )
-      app.resize(old)
     } finally {
       shot = false
     }
@@ -540,6 +537,7 @@ async function start() {
           : `${key('sight')} Sight   ·   ${key('focus')} Standard   ·   ${key('photo')} Photo   ·   Esc  Pause`,
     )
   }
+  let orbitStart = 0
   function frame(dt) {
     const input = io.sample(dt)
     if (!playing()) return
@@ -560,6 +558,7 @@ async function start() {
         const diff = atan2(hero.x - run.lock.x, hero.z - run.lock.z)
         yaw += angle(yaw, diff) * (1 - Math.exp(-dt * 8.9))
       }
+      if (orbitStart) yaw = (performance.now() - orbitStart) * 0.001 * PI
       const d = zoom * cos(pitch),
         bob = cfg.reduced ? 0 : 0.082 * sin(time * 40) * run.damage + 0.052 * cos(time * 33) * run.flash
       let x = hero.x + d * sin(yaw) + 0.488 * cos(yaw),
@@ -675,6 +674,7 @@ async function start() {
         size: app.size,
         quality: app.quality,
         hd: app.installed.length,
+        diagnostics: app.stats(),
         objects: app.world.entries.length,
         loc: cam.position.toArray().map((a) => +a.toFixed(2)),
         tri: app.gl.info.render.triangles,
@@ -686,6 +686,9 @@ async function start() {
   })
   // Local review only. Capture this canvas and its own sound graph.
   if (location.hostname === '127.0.0.1') {
+    game.orbit = (on) => {
+      orbitStart = on ? performance.now() : 0
+    }
     game.recordStream = () => {
       const stream = canvas.captureStream(30)
       const audio = sfx.tap()

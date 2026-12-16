@@ -1,4 +1,4 @@
-import {capture} from './capture.mjs'
+import { capture } from './capture.mjs'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { chromium } from 'playwright-core'
@@ -9,6 +9,10 @@ const args = process.argv.slice(2)
 const remote = args.find((s) => s.startsWith('https://'))
 const mobile = args.includes('mobile'),
   monitor = args.includes('monitor')
+const sweep = args.includes('sweep'),
+  strict = args.includes('strict')
+const duration = args.includes('minute') ? 60000 : 5000
+const only = args.find((x) => x.startsWith('phase='))
 const bench = args.includes('bench'),
   uncap = args.includes('uncapped')
 const quality =
@@ -98,13 +102,19 @@ try {
     await page.route('**/art/diff.jpg', (route) => route.abort(), { times: 1 })
   }
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 })
-  const shot = async name=>{if(!bench)await shots.image(name,await page.screenshot({type:'jpeg',quality:95}))}
+  const shot = async (name) => {
+    if (!bench) await shots.image(name, await page.screenshot({ type: 'jpeg', quality: 95 }))
+  }
   await page.waitForFunction(() => window.game?.ready || window.startFailed, null, { timeout: 55000 })
   console.log('ready', await page.evaluate(() => window.game?.report?.() || window.startFailed))
   assert.equal(await page.evaluate(() => window.startFailed), undefined)
   assert.equal((await report()).state, 'title')
   const entry = await page.locator('script[type=module]').getAttribute('src')
-  const shots=await capture(entry,(remote?'public-':'')+(mobile?'phone':bench?'bench':args.includes('reel')?'reel':'desktop'))
+  const shots = await capture(
+    entry,
+    (remote ? 'public-' : '') +
+      (mobile ? 'phone' : bench ? 'bench' : args.includes('reel') ? 'reel' : 'desktop'),
+  )
   console.log('Game bundle', entry)
   if (remote)
     assert.ok(
@@ -135,6 +145,8 @@ try {
     assert.equal((await report()).state, 'play')
     if (quality === 'ultra') await page.waitForFunction(() => window.game.report().hd === 4)
     const measured = []
+    const initialShaders = (await report()).diagnostics.shaders
+    assert.ok((await report()).size[0] <= 3840)
     if (!bench) {
       await page.waitForFunction(() => window.game.report().audio?.decoded === 8)
       await page.waitForFunction(() => window.game.report().audio?.peak > 0)
@@ -161,8 +173,8 @@ try {
         const download = page.waitForEvent('download', { timeout: 30000 })
         await page.keyboard.press('p')
         const shot = await download
-        await shots.image('Kurukshetra-8k',await readFile(await shot.path()))
-        const { width, height } = await sharp(shots.folder+'/Kurukshetra-8k.jpg').metadata()
+        await shots.image('Kurukshetra-8k', await readFile(await shot.path()))
+        const { width, height } = await sharp(shots.folder + '/Kurukshetra-8k.jpg').metadata()
         console.log('Photo', width, height)
         assert.deepEqual([width, height], [7680, 4320])
       }
@@ -182,6 +194,7 @@ try {
       await page.keyboard.up('w')
     }
     for (let i = 0; i < 3; i++) {
+      if (only && i !== Number(only.split('=')[1])) continue
       if (i || !bench) await page.keyboard.press(String(i + 1))
       await delay(bench ? 3100 : 585)
       const initial = await report()
@@ -190,43 +203,67 @@ try {
       if (bench) {
         await page.keyboard.down('f')
         await page.keyboard.down('d')
-        const result = await page.evaluate(async () => {
-          const gl = document.getElementById('world').getContext('webgl2')
-          const pixel = new Uint8Array(4)
-          // Bound GPU queue skew at both ends of the moving interval.
-          const drain = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
-          drain()
-          let frames = [],
-            previous = performance.now(),
-            start = previous
-          await new Promise((done) =>
-            requestAnimationFrame(function frame() {
-              let t = performance.now()
-              frames.push(t - previous)
-              previous = t
-              if (t - start < 5000) requestAnimationFrame(frame)
-              else done()
-            }),
-          )
-          drain()
-          const flushedFps = +((1000 * frames.length) / (performance.now() - start)).toFixed(1)
-          frames = frames.slice(1)
-          frames.sort((a, b) => a - b)
-          const pct = (p) => +frames[Math.floor((frames.length - 1) * p)].toFixed(1)
-          return {
-            frames: frames.length,
-            flushedFps,
-            fps: +((1000 * frames.length) / frames.reduce((a, b) => a + b, 0)).toFixed(1),
-            medianMs: pct(0.5),
-            p95Ms: pct(0.95),
-            p99Ms: pct(0.99),
-            worstMs: pct(1),
-            over50: frames.filter((f) => f > 50).length,
-          }
-        })
+        const result = await page.evaluate(
+          async ({ duration, sweep }) => {
+            if (sweep) window.game.orbit(true)
+            const long = []
+            const obs = new PerformanceObserver((l) => {
+              for (const e of l.getEntries())
+                long.push([Math.round(e.duration), e.scripts?.[0]?.sourceFunctionName || 'frame'])
+            })
+            if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame'))
+              obs.observe({ type: 'long-animation-frame' })
+            const gl = document.getElementById('world').getContext('webgl2')
+            const pixel = new Uint8Array(4)
+            // Bound GPU queue skew at both ends of the moving interval.
+            const drain = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+            drain()
+            let frames = [],
+              previous = performance.now(),
+              start = previous
+            await new Promise((done) =>
+              requestAnimationFrame(function frame() {
+                let t = performance.now()
+                frames.push(t - previous)
+                previous = t
+                if (t - start < duration) requestAnimationFrame(frame)
+                else done()
+              }),
+            )
+            drain()
+            const flushedFps = +((1000 * frames.length) / (performance.now() - start)).toFixed(1)
+            obs.disconnect()
+            if (sweep) window.game.orbit(false)
+            frames = frames.slice(1)
+            frames.sort((a, b) => a - b)
+            const pct = (p) => +frames[Math.floor((frames.length - 1) * p)].toFixed(1)
+            return {
+              frames: frames.length,
+              flushedFps,
+              fps: +((1000 * frames.length) / frames.reduce((a, b) => a + b, 0)).toFixed(1),
+              medianMs: pct(0.5),
+              p95Ms: pct(0.95),
+              p99Ms: pct(0.99),
+              worstMs: pct(1),
+              long,
+              over33: frames.filter((f) => f > 33).length,
+              over50: frames.filter((f) => f > 50).length,
+            }
+          },
+          { duration, sweep },
+        )
         await page.keyboard.up('f')
         await page.keyboard.up('d')
-        measured.push({ ...(await report()), ...result })
+        const r = await report()
+        const gates = {
+          playable: r.state === 'play' && r.scene === i,
+          tail: result.p99Ms <= (quality === 'fast' ? 8.33 : 16.67),
+          jitter: result.p95Ms <= 1.35 * result.medianMs,
+          noStall: !result.over33,
+          noNewShaders: r.diagnostics.shaders === initialShaders,
+          textureBudget: r.diagnostics.materialMiB < 400,
+        }
+        measured.push({ ...r, ...result, gates })
         console.log('measured', JSON.stringify(measured.at(-1)))
       } else console.log('Verified phase', i + 1, initial.quality, initial.size, initial.tri)
       await shot('act' + i)
@@ -237,6 +274,8 @@ try {
           quality +
           (uncap ? '-uncapped' : '') +
           (monitor ? '-monitor' : '') +
+          (sweep ? '-sweep' : '') +
+          (only ? '-' + only : '') +
           '.json',
         JSON.stringify(
           {
@@ -246,16 +285,22 @@ try {
             quality,
             uncap,
             chrome: browser.version(),
+            duration,
+            sweep,
+            initialShaders,
             measured,
           },
           null,
           2,
         ),
       )
+    if (strict)
+      for (const phase of measured)
+        assert.ok(Object.values(phase.gates).every(Boolean), JSON.stringify(phase.gates))
   }
   assert.deepEqual(responseErrors, [])
   if (errors.length) throw Error(errors.length + ' browser errors')
-  if(!bench)await shots.publish()
+  if (!bench) await shots.publish()
 } finally {
   await browser?.close()
   server.close()

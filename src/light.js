@@ -1,9 +1,9 @@
 import { actionPose, samplesPerPose } from './choreography.js'
 import { clips, actionStart } from './rig.js'
 export const shared = `
-uniform float time,age,act,night,mourning,lightPass,moon;
+uniform float advance,pressure;uniform float time,age,act,night,mourning,lightPass,moon;
 uniform vec3 sun;
-uniform sampler2D detailMap,skinMap,skyMap,terrainMap,shadowMap,soilMap,printMap;
+uniform sampler2D detailMap,skinMap,skyMap,terrainMap,soilMap,printMap;
 uniform sampler2D leaves,barkNormal,woodMap,linenMap,goodsMap,goodsNormal;
 #ifdef HUMAN
 uniform sampler2D facePaint,faceNormals,patina;
@@ -13,7 +13,8 @@ varying vec3 bind;
 uniform sampler2D soleMap;
 uniform vec3 soleArea;
 #endif
-uniform mat4 lightMatrix;
+uniform mat4 lightMatrix,broadMatrix;
+uniform highp sampler2DShadow shadowMap,broadMap;
 uniform vec2 mapScale;
 varying vec3 place,N,base,origin;
 varying vec2 st;
@@ -71,6 +72,15 @@ void main(){
  origin=home.xyz;seed=pose.y;device=tint.w;
  float tilt=pose.z,alive=1.-step(.1,abs(tilt)),phase=time+seed*22.,k=pose.w;
  #ifdef HUMAN
+ if(k==80.){
+  float q=max(0.,advance-device),side=sign(home.x),move=min(7.,q);
+  float surge=smoothstep(6.,10.,q)*(.54*sin(q*.87+home.z*.133)-pressure*side*1.51);
+  origin.x-=side*(1.23*move+surge);
+  k=q>.0&&(q<7.||abs(surge)>.31)?1.:0.;
+  device=-max(.0001,fract((1.23*move+surge)*.64855));
+  float x=origin.x,z=origin.z;
+  origin.y+=.29*(sin(.078*x)-sin(.078*home.x))*cos(.082*z)+.17*(cos(z*.123+x*.063)-cos(z*.123+home.x*.063));
+ }
  bind=position;
  #endif
  #ifdef EXPRESSION
@@ -185,7 +195,7 @@ void main(){
   #endif
  }
  p.xz=rot(home.w)*p.xz;n.xz=rot(home.w)*n.xz;
- place=p*pose.x+home.xyz;N=n;
+ place=p*pose.x+origin;N=n;
  gl_Position=projectionMatrix*viewMatrix*vec4(place,1.);
 }`
 export const terrainVertex =
@@ -246,19 +256,18 @@ vec3 mapped(vec3 n,vec2 uv,vec2 delta){
  vec3 T=a*x.x+b*y.x,B=a*x.y+b*y.y;
  return normalize(n+(T*delta.x+B*delta.y)*inversesqrt(max(1.e-24,max(dot(T,T),dot(B,B)))));
 }
+float filtered(highp sampler2DShadow atlas,mat4 projection,vec3 p,float nl){
+ vec3 uv=(projection*vec4(p,1.)).xyz*.5+.5;
+ float border=max(abs(uv.x-.5),abs(uv.y-.5));
+ if(border>=.5||uv.z<0.||uv.z>1.)return 1.;
+ vec2 stepUV=1./vec2(textureSize(atlas,0));
+ uv.z-=.00012+(.00042*(1.-nl))/max(nl,.19);
+ float value=0.;
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)value+=texture(atlas,uv+vec3(vec2(i,j)*stepUV,0.));
+ return mix(value/9.,1.,smoothstep(.425,.498,border));
+}
 float shade(vec3 p,float nl){
- vec4 v=lightMatrix*vec4(p,1.);
- vec3 q=v.xyz*.5+.5;
- float w=max(abs(q.x-.5),abs(q.y-.5));
- if(w>.5||q.z>1.||q.z<0.)return 1.;
- float s=0.;
- vec2 o=vec2(.51)/vec2(textureSize(shadowMap,0));
- float z=q.z-.00022-.00055*(1.-nl);
- s+=step(z,texture2D(shadowMap,q.xy+o).r);
- s+=step(z,texture2D(shadowMap,q.xy-o).r);
- s+=step(z,texture2D(shadowMap,q.xy+vec2(o.x,-o.y)).r);
- s+=step(z,texture2D(shadowMap,q.xy+vec2(-o.x,o.y)).r);
- return mix(s*.25,1.,smoothstep(.398,.498,w));
+ return min(filtered(shadowMap,lightMatrix,p,nl),filtered(broadMap,broadMatrix,p,nl));
 }
 float motif(vec2 uv,float code){
  vec2 z=(uv-vec2(.434,.5))*vec2(1.6,1.);
@@ -271,11 +280,14 @@ float motif(vec2 uv,float code){
 }
 void main(){
  #ifdef SHADOW
- if(material==7.&&texture2D(leaves,st).a<.49)discard; gl_FragColor=vec4(1.);return;
+ #ifdef LEAVES
+ if(material==7.&&texture2D(leaves,st).a<.49)discard;
+ #endif
+ gl_FragColor=vec4(1.);return;
  #else
  vec3 V=cameraPosition-place;
  float dist=max(.01,length(V));V/=dist;
- #if defined(HUMAN) && !defined(PLAYER)
+ #ifdef NEAR_FADE
  // The camera can pass through a dense group. Dissolve only very near
  // intervening figures, leaving the player opaque and their shadows intact.
  float inFront=smoothstep(.62,1.76,length(cameraPosition-origin-vec3(0.,1.38,0.)));
@@ -414,6 +426,7 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
   albedo=mix(albedo,vec3(1.,.783,.346),m);
   metal=m*.468;
  }
+ #ifdef LEAVES
  if(abs(material-7.)<.1){
    vec4 tex=texture2D(leaves,st);
    if(tex.a<.397)discard;
@@ -421,6 +434,7 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
    n=mapped(n,st,norm.xy*.76);
    albedo=tex.rgb*vec3(1.28,.968,.71);
  }
+ #endif
  if(material>15.1&&material<19.5){
    albedo=texture2D(goodsMap,st).rgb;
    n=mapped(n,st,(texture2D(goodsNormal,st).rg-.5)*.88);
@@ -454,7 +468,9 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
    n=mapped(n,hide*.339,(variation.rg-.5)*.49);
    albedo*=.938+.159*noise(hide*13.)-.15*smoothstep(.3,1.1,origin.y+1.28-place.y);
  }
+ #ifdef FLAMES
  if(material==14.){float burn=noise(place.xz*9.+place.y*6.-time*6.);if(burn<.27)discard;fire=.63+.37*burn;}
+ #endif
  #ifndef HUMAN
  if(dist<55.){
   vec2 buv=vec2(place.x+.36*place.z,place.y-.736*place.z);

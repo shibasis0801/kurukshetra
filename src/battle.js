@@ -154,7 +154,6 @@ export function battle(world, record, emit, restored = null) {
     aided = [],
     supports = [],
     effects = [],
-    tide = [],
     mourners = []
   function actor(x, z, color, kind = 'guard', s = 1, visible = true) {
     const e = {
@@ -286,8 +285,10 @@ export function battle(world, record, emit, restored = null) {
       abs(e.x) > 16 &&
       abs(e.x) < 125 &&
       e.y < ground(e.x, e.z) + 0.5
-    )
-      tide.push([e, e.x, e.z, rand() * 4])
+    ) {
+      e.data[7] = 80
+      e.data[11] = rand() * 4
+    }
   }
   for (let i = 0; i < 3; i++)
     supports.push(actor(-5 - i * 0.61, 1.83 + i * 1.261, i === 0 ? 0xdd751a : red, 'guard', 1, !ended))
@@ -763,14 +764,8 @@ export function battle(world, record, emit, restored = null) {
   }
   function front(t) {
     const truce = phase() === 'truce'
-    if (tide.length && t > 11.1 && t < 12) tide.length = 0
-    for (let [e, x, z, o] of tide) {
-      const a = t - o,
-        sign = Math.sign(x),
-        d = clamp(a, 0, 7)
-      if (a >= 0 && (a <= 7 || e.mode === 1 || e.x === x))
-        moveTo(e, x - sign * d * 1.23, z, e.yaw, a < 7 ? 1 : 0)
-    }
+    world.advance = t
+    world.pressure = (morale - 50) / 50
     for (const f of fighters) {
       const { a, b, x, z, phase: p } = f
       if (ended && !f.done) {
@@ -809,10 +804,8 @@ export function battle(world, record, emit, restored = null) {
         moveTo(b, b.x, b.z, PI / 2)
         continue
       }
-      for (const [e, s] of [
-        [a, -1],
-        [b, 1],
-      ]) {
+      for (let s = -1; s <= 1; s += 2) {
+        const e = s === -1 ? a : b
         const drift = 0.44 * sin(t * 1.79 + p),
           target = x + 0.619 * s + drift
         if (abs(e.x - target) > 0.724) {
@@ -848,11 +841,9 @@ export function battle(world, record, emit, restored = null) {
     else moveTo(hero, hero.x, hero.z, hero.yaw)
     if (!ended) {
       let t = act === 1 ? elapsed - clamp(elapsed - 11, 0, 20) : elapsed
-      frontDt += dt
-      if (frontDt >= 1 / 29) {
-        front(t)
-        frontDt = 0
-      }
+      // Integrate at presentation rate. Do not step the adjacent line at 29 Hz.
+      frontDt = dt
+      front(t)
       if (!fly) fight(dt, t)
       if (hero.hp > 0 && won >= c.goal && rescueCount() >= c.rescues && (act !== 1 || elapsed > 32.2)) {
         ended = true
@@ -864,9 +855,7 @@ export function battle(world, record, emit, restored = null) {
           const copy = world.marks.find((m) => m.id === [47, 46, 45, 51][role])
           if (copy) copy.entity.hidden = true
         }
-        for (const [e] of tide) {
-          e.data[7] = 0
-        }
+        world.settled = true
         record.done[act] = true
         emit('clear', act)
       }

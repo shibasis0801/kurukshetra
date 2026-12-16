@@ -41,8 +41,8 @@ export function pages(tab, a, game, cfg, record, dead) {
  <h3>Touch and controller</h3><p>Drag the left circle to move and the right side to look. Pinch to zoom. On a controller, move and look with the two sticks. Use X to strike, A to dodge, B to carry, Y to rally, LB to guard and RB for sight. Press the right stick to lock on, D-pad up for your power, and Start to pause.</p>`
   if (tab === 'settings')
     return `<h2>Picture and sound</h2><label>Graphics<select id="quality">${[
-      ['auto', 'Adaptive · 8K target'],
-      ['ultra', '8K · fidelity'],
+      ['auto', 'Adaptive'],
+      ['ultra', 'Fidelity'],
       ['balanced', 'Balanced'],
       ['fast', 'Performance'],
     ]
@@ -51,8 +51,8 @@ export function pages(tab, a, game, cfg, record, dead) {
           '<option ' + (k === cfg.quality ? 'selected' : '') + ' value="' + k + '">' + v + '</option>',
       )
       .join('')}</select></label>
- <small>Adaptive begins with 8K reconstruction on supported desktops and can halve the working dimensions under load. Fidelity keeps the full reconstruction grid and streams all four 8K materials. Use ${keyName(cfg.keys.photo)} for a native still.</small>
- ${line('Scene samples', a.samples.join(' × '))}${line('Reconstruction', a.reconstructionSize.join(' × '))}${line('Output', a.size.join(' × '))}${line('8K materials loaded', a.installed.length + ' / 4')}
+ <small>Live play follows the display up to 4K. Use ${keyName(cfg.keys.photo)} for a tiled 8K photograph.</small>
+ ${line('Scene samples', a.samples.join(' × '))}${line('Reconstruction', a.reconstructionSize.join(' × '))}${line('Output', a.size.join(' × '))}${line('Surface maps loaded', a.installed.length + ' / 4')}
  <label>Volume<input id="volume" type="range" min="0" max="1.25" step=".01" value="${cfg.volume}"></label>
  <label>Look sensitivity<input id="sensitivity" type="range" min=".25" max="2.9" step=".05" value="${cfg.sensitivity}"></label>
  ${[
@@ -106,7 +106,7 @@ export function pages(tab, a, game, cfg, record, dead) {
     return `<h2>Sources & credits</h2><p>Kurukshetra is a playable interpretation of the Mahabharata. The chronology is condensed. Terrain, dress, badges, formations, powers and the people you rescue are artistic inventions. The encounter at the crossing is fictional.</p>
  <h3>The epic</h3><small>K. M. Ganguli, English translation. Section numbers follow Wisdom Library.</small><ul>${books.map(([id, name, n]) => '<li>' + link('https://www.wisdomlib.org/hinduism/book/the-mahabharata-mohan/d/doc' + id + '.html', name) + ' · ' + n + '</li>').join('')}</ul>
  <h3>Visual references</h3><p>${link('https://www.clevelandart.org/art/2003.111', 'Cleveland Museum of Art, 2003.111')} and ${link('https://asia.si.edu/explore-art-culture/collections/search/edanmdm%3Afsg_F1975.5/', 'National Museum of Asian Art, F1975.5')}. Later artists’ interpretations informed the visual research.</p>
- <h3>People & motion</h3><p>${link('https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html', 'MakeHuman Community')} core geometry and system skins, CC0. Adapted MPFB facial morphs, expression data and material maps from our Akbar project. Mika Suominen · ${link('https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html', 'Faceunits 01 and Visemes 01')}. CC0 facial maps by ${link('https://static.makehumancommunity.org/assets/assetpacks/skins01.html', 'CutOff3D')} and ${link('https://static.makehumancommunity.org/assets/assetpacks/skins02.html', 'Mindfront')}. The brass finish uses a crop of Rico Cilliers’ scanned vessel. Motion data from the ${link('https://mocap.cs.cmu.edu/', 'Carnegie Mellon University Motion Capture Database')}, recorded with funding from NSF EIA-0196217. New clothing, regalia, animals, vehicles and battle animation for this game.</p>
+ <h3>People & motion</h3><p>${link('https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html', 'MakeHuman Community')} core geometry and system skins, CC0. Adapted MPFB facial morphs, expression data and material maps from our Akbar project. Mika Suominen · ${link('https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html', 'Faceunits 01 and Visemes 01')}. CC0 facial maps by ${link('https://static.makehumancommunity.org/assets/assetpacks/skins01.html', 'CutOff3D')} and ${link('https://static.makehumancommunity.org/assets/assetpacks/skins02.html', 'Mindfront')}. Compressed surfaces encoded with ${link('https://github.com/ARM-software/astc-encoder', 'Arm ASTC Encoder')}. The brass finish uses a crop of Rico Cilliers’ scanned vessel. Motion data from the ${link('https://mocap.cs.cmu.edu/', 'Carnegie Mellon University Motion Capture Database')}, recorded with funding from NSF EIA-0196217. New clothing, regalia, animals, vehicles and battle animation for this game.</p>
  <h3>Scans, materials & sky</h3><small>${link('https://polyhaven.com/license', 'Poly Haven · CC0')}. Geometry simplified and textured for real time. Sky reoriented and graded.</small><ul>${resources.map((a) => '<li>' + ph(...a) + '</li>').join('')}</ul>
  <h3>Field recordings</h3><small>Freesound · CC0. Edited excerpts mixed with original synthesized impacts, drums and movement.</small><ul>${fx.map(([by, id, n]) => '<li>' + link('https://freesound.org/people/' + by + '/sounds/' + id + '/', n) + ' · ' + by + '</li>').join('')}</ul>
  <h3>Production</h3><p>Built on ${link('THREE-LICENSE.txt', 'Three.js')}. Motion pipeline, temporal reconstruction, processed materials and input design adapted from our Konark and Akbar games. Offline processing with meshoptimizer, scikit-image, FFmpeg and Sharp. Type under the SIL Open Font License, ${link('fonts/cinzel.txt', 'Cinzel')}, ${link('fonts/cormorant-garamond.txt', 'Cormorant Garamond')} and ${link('fonts/manrope.txt', 'Manrope')}.</p>`

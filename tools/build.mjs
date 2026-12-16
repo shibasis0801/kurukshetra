@@ -1,15 +1,16 @@
-import {checkSlots} from './texture.mjs'
+import { checkSlots } from './texture.mjs'
 import { build } from 'esbuild'
 import { cp, rm, rename, readFile, writeFile, readdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 await checkSlots()
 await rm('.stage', { recursive: true, force: true })
-await cp('public', '.stage', { recursive: true, filter: name=>!name.endsWith('/sandfine.jpg') })
+const include = (name) => !name.endsWith('/sandfine.jpg') && !name.endsWith('-8k.jpg')
+await cp('public', '.stage', { recursive: true, filter: include })
 const markup = await readFile('index.html', 'utf8')
 const hash = createHash('sha256').update(markup)
 for (const file of (await readdir('public', { recursive: true, withFileTypes: true }))
-  .filter((f) => f.isFile())
+  .filter((f) => f.isFile() && include('/' + f.name))
   .map((f) => path.join(f.parentPath, f.name))
   .sort()) {
   hash.update(file).update(await readFile(file))
