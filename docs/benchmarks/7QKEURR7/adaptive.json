@@ -1,0 +1,304 @@
+{
+  "url": "local",
+  "bundle": "main-7QKEURR7.js",
+  "viewport": {
+    "width": 2560,
+    "height": 1440
+  },
+  "quality": "auto",
+  "uncap": true,
+  "chrome": "159.0.8154.107",
+  "duration": 5000,
+  "sweep": true,
+  "initialShaders": 76,
+  "measured": [
+    {
+      "scene": 0,
+      "state": "play",
+      "audio": {
+        "state": "running",
+        "decoded": 16,
+        "expected": 16,
+        "peak": 48,
+        "calls": [
+          "Bhishma",
+          "Panchajanya",
+          "Devadatta",
+          "Paundra",
+          "Anantavijaya"
+        ],
+        "spatial": 1,
+        "voices": 23,
+        "score": true,
+        "reduction": -0.01139004249125719
+      },
+      "sight": false,
+      "stamina": 0.10540000000002792,
+      "parries": 0,
+      "active": 3,
+      "incoming": 0,
+      "distance": 5.386679058739503,
+      "airborne": 0,
+      "draw": 0,
+      "age": 9.1,
+      "ms": 725,
+      "fighter": "Arjuna",
+      "hp": 104,
+      "won": 1,
+      "phase": "battle",
+      "rescued": 0,
+      "render": [
+        2176,
+        1224
+      ],
+      "reconstruction": [
+        2560,
+        1440
+      ],
+      "size": [
+        2560,
+        1440
+      ],
+      "quality": "auto",
+      "hd": 4,
+      "diagnostics": {
+        "format": "ASTC 6x6",
+        "materialMiB": 64.34,
+        "estimatedTextureMiB": 210.54,
+        "cells": 584,
+        "shaders": 76,
+        "prewarmed": 76,
+        "hdr": "R11G11B10F",
+        "msaa": 0,
+        "motion": [
+          1088,
+          612
+        ],
+        "geometries": 78,
+        "actors": 665
+      },
+      "objects": 27819,
+      "loc": [
+        -1.63,
+        2.77,
+        1.62
+      ],
+      "tri": 5180075,
+      "calls": 178,
+      "fps": 210.6,
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)",
+      "frames": 1053,
+      "flushedFps": 195.3,
+      "leadingDrain": 19.9,
+      "trailingDrain": 395.6,
+      "medianMs": 4.9,
+      "p95Ms": 7,
+      "p99Ms": 8.9,
+      "worstMs": 12.8,
+      "long": [
+        [
+          500,
+          "frame"
+        ]
+      ],
+      "over33": 0,
+      "over50": 0,
+      "gates": {
+        "playable": true,
+        "tail": true,
+        "jitter": false,
+        "noStall": true,
+        "noNewShaders": true,
+        "textureBudget": true
+      }
+    },
+    {
+      "scene": 1,
+      "state": "play",
+      "audio": {
+        "state": "running",
+        "decoded": 16,
+        "expected": 16,
+        "peak": 83,
+        "calls": [],
+        "spatial": 9,
+        "voices": 23,
+        "score": true,
+        "reduction": -0.9069357514381409
+      },
+      "sight": false,
+      "stamina": 0.27340000000002984,
+      "parries": 0,
+      "active": 3,
+      "incoming": 0,
+      "distance": 6.342646746324342,
+      "airborne": 0,
+      "draw": 0,
+      "age": 8.18,
+      "ms": 725,
+      "fighter": "Arjuna",
+      "hp": 104,
+      "won": 0,
+      "phase": "battle",
+      "rescued": 0,
+      "render": [
+        2176,
+        1224
+      ],
+      "reconstruction": [
+        2560,
+        1440
+      ],
+      "size": [
+        2560,
+        1440
+      ],
+      "quality": "auto",
+      "hd": 4,
+      "diagnostics": {
+        "format": "ASTC 6x6",
+        "materialMiB": 64.34,
+        "estimatedTextureMiB": 210.54,
+        "cells": 716,
+        "shaders": 76,
+        "prewarmed": 76,
+        "hdr": "R11G11B10F",
+        "msaa": 0,
+        "motion": [
+          1088,
+          612
+        ],
+        "geometries": 78,
+        "actors": 345
+      },
+      "objects": 28110,
+      "loc": [
+        -1.03,
+        2.79,
+        1.18
+      ],
+      "tri": 3815379,
+      "calls": 199,
+      "fps": 224.4,
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)",
+      "frames": 1122,
+      "flushedFps": 212.6,
+      "leadingDrain": 29.2,
+      "trailingDrain": 280.8,
+      "medianMs": 4.4,
+      "p95Ms": 6.7,
+      "p99Ms": 7.9,
+      "worstMs": 10.2,
+      "long": [
+        [
+          422,
+          "frame"
+        ]
+      ],
+      "over33": 0,
+      "over50": 0,
+      "gates": {
+        "playable": true,
+        "tail": true,
+        "jitter": false,
+        "noStall": true,
+        "noNewShaders": true,
+        "textureBudget": true
+      }
+    },
+    {
+      "scene": 2,
+      "state": "play",
+      "audio": {
+        "state": "running",
+        "decoded": 16,
+        "expected": 16,
+        "peak": 46,
+        "calls": [],
+        "spatial": 4,
+        "voices": 21,
+        "score": true,
+        "reduction": -0.5020290613174438
+      },
+      "sight": false,
+      "stamina": 3.6481000000000514,
+      "parries": 0,
+      "active": 3,
+      "incoming": 0,
+      "distance": 5.90950755066057,
+      "airborne": 0,
+      "draw": 0,
+      "age": 8.24,
+      "ms": 725,
+      "fighter": "Arjuna",
+      "hp": 104,
+      "won": 0,
+      "phase": "battle",
+      "rescued": 0,
+      "render": [
+        2176,
+        1224
+      ],
+      "reconstruction": [
+        2560,
+        1440
+      ],
+      "size": [
+        2560,
+        1440
+      ],
+      "quality": "auto",
+      "hd": 4,
+      "diagnostics": {
+        "format": "ASTC 6x6",
+        "materialMiB": 64.34,
+        "estimatedTextureMiB": 210.54,
+        "cells": 745,
+        "shaders": 76,
+        "prewarmed": 76,
+        "hdr": "R11G11B10F",
+        "msaa": 0,
+        "motion": [
+          1088,
+          612
+        ],
+        "geometries": 78,
+        "actors": 185
+      },
+      "objects": 27086,
+      "loc": [
+        -1.03,
+        2.78,
+        1.15
+      ],
+      "tri": 2903928,
+      "calls": 212,
+      "fps": 256.2,
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)",
+      "frames": 1281,
+      "flushedFps": 243.2,
+      "leadingDrain": 10.4,
+      "trailingDrain": 268.9,
+      "medianMs": 4.1,
+      "p95Ms": 6.4,
+      "p99Ms": 7.4,
+      "worstMs": 10.3,
+      "long": [
+        [
+          343,
+          "frame"
+        ]
+      ],
+      "over33": 0,
+      "over50": 0,
+      "gates": {
+        "playable": true,
+        "tail": true,
+        "jitter": false,
+        "noStall": true,
+        "noNewShaders": true,
+        "textureBudget": true
+      }
+    }
+  ]
+}

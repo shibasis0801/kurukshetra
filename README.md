@@ -1,6 +1,6 @@
 # Kurukshetra · When the Conches Fall Silent
 
-[Play in Chrome](https://kurukshetra.shibasis.dev/) · [Creative treatment and sources](docs/plan.md) · [M1 measurements](docs/performance.md)
+[Play in Chrome](https://kurukshetra.shibasis.dev/) · [Creative treatment and sources](docs/plan.md) · [Performance evidence](docs/performance.md)
 
 One third-person mission inspired by the Mahabharata. Choose a champion of the Pandava host. Hold the crossing on the first morning, find the wounded during the respite of the fourteenth night, and protect the road until the field falls quiet. The closing view records the two armies, people you helped and the survivors described in the epic.
 
@@ -8,18 +8,20 @@ The crossing and its encounters are original fiction. The game compresses eighte
 
 ## Play
 
-Select **Choose your fighter**, pick a champion and select **Join the battle**. Arjuna has reach, Bhima hits groups, Yudhishthira can recover health and Satyaki moves quickly. Audio begins with a user gesture. Saves and settings stay in the current browser profile for this origin.
+Select **Choose your fighter**, pick a champion and select **Join the battle**. Arjuna can charge a shot or call down Skyfire. Bhima breaks guards and hits groups. Yudhishthira counters with a shield and can recover health. Satyaki can dodge out of a combination. Audio begins with a user gesture. Saves and settings stay in the current browser profile for this origin.
 
 | Action | Default input |
 | --- | --- |
 | Move, run and look | WASD, Shift and mouse |
 | Strike, guard and dodge | Left click or F, right click or C, Space |
+| Heavy attack | X or Shift + Strike. For Arjuna, hold X to draw and release to fire. |
+| Timed guard | Face the attacker and begin guarding with the direction shown on the cue. |
 | Lock on or release | L or middle click |
 | Use champion power and rally companions | V and R |
 | Carry or put down a wounded person | E. Walk to the water stop to deliver them. |
 | Survey the field and cycle division standards | G and Q |
 | Adjust distance or aerial height | Mouse wheel |
-| Hide the HUD or save a native still | H and P |
+| Hide the HUD or save a tiled 8K still | H and P |
 | Pause, configure input, change quality or view credits | Esc |
 | Move on after securing the crossing | Enter |
 | Restart at one of the three moments | 1, 2 or 3 |
@@ -52,18 +54,21 @@ node tools/check.mjs roles photo ultra
 node tools/check.mjs mobile
 node tools/check.mjs reel fast
 node tools/check.mjs bench ultra uncapped monitor
-node tools/check.mjs bench auto uncapped monitor
-node tools/check.mjs bench fast uncapped monitor
+node tools/check.mjs bench auto uncapped monitor sweep
+node tools/check.mjs bench fast uncapped monitor sweep
+node tools/sweeps.mjs
 node tools/check.mjs https://kurukshetra.shibasis.dev
 ```
 
-The tests use their own temporary Chrome profile. Screenshots and measurements go in `review/`. Run GPU checks sequentially. `tools/rules.mjs` plays through all four roles with the actual simulation, then tests defeat, timed guarding, combos, action timing and cancellation. It also checks the 2,496 skeletal samples for continuous loops, rotation spikes and foot placement. The browser runs check rendering, audio signal, combat input, tactical view, pause, credits, resume and cuts. `photo` verifies the exported JPEG dimensions. `reel` uses FFmpeg to join a short recording of each character at 1920 × 1080 in `review/Kurukshetra.mp4`. It records just the game canvas and the game’s own mix.
+The tests use their own temporary Chrome profile. Screenshots and measurements go in `review/`. Run GPU checks sequentially. `tools/rules.mjs` plays through all four roles with the actual simulation, then tests defeat, timed guarding, combos, action timing and cancellation. It also checks the 3,552 skeletal samples for continuous loops, rotation spikes and foot placement. The browser runs check rendering, audio signal, combat input, tactical view, pause, credits, resume and cuts. `photo` verifies the exported JPEG dimensions. `reel` uses FFmpeg to join a short recording of each character at 1920 × 1080 in `review/current-reel/Kurukshetra.mp4`. It records just the game canvas and the game’s own mix.
+
+Capture sets live under `review/builds/<bundle>/`. The browser tests check JPEG build stamps, SHA-256 digests and highlight clipping. A successful test advances its own `current-*` link. The long suite opens a new Chrome profile per trial and writes an individual result for each of three trials per preset and act. Allow at least 18 minutes with exclusive use of the worker GPU. A single failed gate makes the suite fail.
 
 ## Content and engineering
 
 The renderer uses instanced Three.js geometry, distance-based detail, streamed textures, a skeletal pose texture, animated cloth and procedural combat poses. The battle simulation separates the persistent ranks, paired front-line encounters and opponents at the crossing. All image and audio assets load from the same origin.
 
-The four champions have individual face shapes, expressions, beards or braids, headpieces and armour. Close views add fine skin relief and material detail. The battle animation uses 26 original full-body actions sampled at 96 poses per action. The game and renderer share the timing of each contact. The lower body follows distance travelled while guarding and attacking, and nearby foot shadows follow the same skeleton.
+The four champions have individual face shapes, expressions, beards or braids, headpieces and armour. Close views add fine skin relief and material detail. The battle animation uses 37 original full-body actions sampled at 96 poses per action. The game and renderer share the timing of each contact. The lower body follows distance travelled while guarding and attacking, and nearby foot shadows follow the same skeleton.
 
 The [in-game source register](src/pages.js) lists the art, scan, motion, font and sound sources with links. [Thirteen passages](src/books.json) ground the narrative. The models and effects use original designs. The following design references informed the controls and battle structure.
 
@@ -71,8 +76,8 @@ The [in-game source register](src/pages.js) lists the art, scan, motion, font an
 - [God of War Ragnarök accessibility](https://www.playstation.com/en-us/games/god-of-war-ragnarok/accessibility/) informed target lock, key reassignment, captions and motion settings.
 - [Dynasty Warriors Origins](https://www.koeitecmoamerica.com/dw_origins/us/system/) and the [PlayStation hands-on](https://blog.playstation.com/?p=400135) informed the shifting front, morale and companions responding to a rally.
 
-`tools/bake.mjs` regenerates reduced meshes and the scan atlas. `tools/animals.py` builds the animal surfaces with the Python dependencies in `tools/requirements.txt`. Regeneration is optional. `tools/texture.mjs` expects the original full-resolution material inputs under `review/hd/`.
+`tools/bake.mjs` regenerates reduced meshes and the scan atlas. `tools/animals.py` builds the animal surfaces with the Python dependencies in `tools/requirements.txt`. Regeneration is optional. `tools/texture.mjs` checks the diffuse and normal slots during the build. `tools/compact.mjs` uses astcenc to repack the game materials. Optional music rendering in `tools/score.py` uses NumPy, FFmpeg and the two credited CC0 sources under `review/acq/483355.mp3` and `review/acq/552692.mp3`. The shipped Opus mixes already include these sounds.
 
 ## Release
 
-Publish a verified worker-built `dist/` with `wrangler deploy --config wrangler.jsonc`. The custom domain is scoped to this game. The live development server and browser checks never publish changes.
+Publish a verified `dist/` with `wrangler deploy --config wrangler.jsonc`. The custom domain is scoped to this game. The live development server and browser checks never publish changes.

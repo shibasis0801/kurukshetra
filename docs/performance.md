@@ -1,10 +1,51 @@
-# Kurukshetra on the M1 Pro
+# Kurukshetra performance and release checks
+
+## Council pass on 16 December 2026
+
+The published game uses bundle `main-7QKEURR7.js`. The M1 Pro worker passed the road and material checks on XOG5AFXN and the initial render, mobile and tiled photo checks on V4F6KZFZ. Its SSH tunnel went offline during development. The following figures are from a **local M4 Pro** with Chrome 159.0.8154.107 and ANGLE Metal. Final qualification on the M1 Pro remains open.
+
+During play the output follows the display up to 3840 × 2160. Performance caps the long edge at 1920 on desktop and uses four MSAA samples on the test device. Adaptive resolved 2176 × 1224 scene samples to a 2560 × 1440 canvas here. The P key renders a separate 7680 × 4320 still as sixteen overlapping tiles. The live game no longer allocates an 8K history.
+
+### Moving camera
+
+A 2560 × 1440 viewport, five seconds per act, uncapped headless Chrome and a 180-degree turn each second. Throughput includes a synchronous trailing GPU readback. Frame intervals exclude the single leading interval and the time spent on explicit readbacks. The raw reports retain the long animation frame observations around each run. The high throughput cannot establish input latency or the rate presented by a physical display.
+
+| Preset | Act | FPS | Median ms | p95 ms | p99 ms | Worst ms | p95 ≤ 1.35 × median |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Performance | First Morning | 249.7 | 4.1 | 5.4 | 6.9 | 9.2 | Pass |
+| Performance | Fourteenth Night | 255.1 | 4.0 | 5.5 | 7.1 | 12.4 | Miss |
+| Performance | Field of Mourning | 287.3 | 3.2 | 4.9 | 6.5 | 8.1 | Miss |
+| Adaptive | First Morning | 195.3 | 4.9 | 7.0 | 8.9 | 12.8 | Miss |
+| Adaptive | Fourteenth Night | 212.6 | 4.4 | 6.7 | 7.9 | 10.2 | Miss |
+| Adaptive | Field of Mourning | 243.2 | 4.1 | 6.4 | 7.4 | 10.3 | Miss |
+
+[Performance data](benchmarks/7QKEURR7/performance.json) · [Adaptive data](benchmarks/7QKEURR7/adaptive.json)
+
+The short windows passed their respective p99 budgets of 8.33 ms and 16.67 ms. Frame pacing missed the target in five of six windows. The last readback took 256–396 ms. Follow up with presented-frame timing and a controlled hardware input test. Three experimental limits on frames in flight made intervals less regular, so the release retains normal browser scheduling.
+
+### Sustained combat
+
+[One minute of Performance on the First Morning](benchmarks/7QKEURR7/minute.json) averaged **207.5 FPS** with **10.4 ms p99** and a 4.6 ms median. The p95 interval was 7.5 ms and the longest in-window interval was 17.9 ms. It failed both the 8.33 ms tail budget and the consistency gate. The simulation ended the run in play with 14 parries, 14 victories and 80 health. The long-frame observer reported a 480 ms event around the run, including readback boundaries. The last explicit readback alone took 349 ms. Do not infer a hitch-free session or low input latency from the interval counter.
+
+The player was driven by ordinary movement, attack, guard and evade inputs. The test rotated the camera independently. There were no overrides to damage, health or enemy behaviour. It sampled the busy opening on the Performance preset, with 1920 × 1080 output in a 2560 × 1440 viewport.
+
+### Evidence and remaining checks
+
+- Both desktop and phone-sized Chrome passed entry, four fighter previews, combat, save, resume, settings and credit checks. Captures include the bundle name in each JPEG and a manifest with SHA-256 digests. In the three desktop act captures, fewer than 0.003% of pixels had all channels at or above 250. Mobile checks use touch emulation.
+- The rules simulation covered 3,552 pose samples. At both 30 and 60 simulation steps per second the defensive bot cleared 12 of 12 fighter and act combinations. An attack-only bot lost ten. These are deterministic regression checks. Human difficulty and physical controllers still need playtesting.
+- All 76 programs were ready by the title. ASTC material data occupied 64.34 MiB. Estimated texture and render attachment storage was 204.43 MiB for Performance and 210.54 MiB for Adaptive. These estimates exclude geometry, driver, browser and compositor allocations. Measure the complete allocation on target hardware.
+- Run `node tools/sweeps.mjs` on the M1 Pro with exclusive GPU access. It opens a new Chrome process for each of three one-minute rotations per preset and act, for eighteen windows. It enforces play state, frame tails, jitter, stalls, shader count and estimated texture storage. Physical presentation and total GPU usage require separate measurements.
+- Quantitative visual review remains open for moving silhouettes against a supersampled reference, ground and dropped prop tolerances, shadow length, colour separation and close-up animation transitions. Confirm spatial balance by ear with headphones as well as automated mix checks.
+
+## Earlier release on the M1 Pro
+
+The figures below describe the previous renderer. The output modes and material sizes changed in the council pass.
 
 Release check on 16 December 2026 · Chrome 159.0.8154.59 · Apple M1 Pro, 32 GB · ANGLE Metal · 2560 × 1440 browser viewport · bundle `main-3RZIRP4J.js`.
 
 Fidelity averaged **62.1–69.6 FPS at reconstructed 8K** in three short tests. Performance averaged **226.6–297.4 FPS at 1080p**. Native 8K at 120 FPS remains an unmet target. Even on Performance, the first phase’s 99th percentile exceeded the 8.33 ms frame budget.
 
-## What the numbers mean
+### What the earlier numbers mean
 
 The live worker preview ran separately from automated Chrome. The measurements used fresh headless profiles with the frame cap and vertical synchronization disabled. Every capture started after at least 3.1 seconds of warm-up and covered five seconds of moving and striking as Arjuna on the local game. The test drains GPU work with a one-pixel read at both ends of each window. Throughput is the frame count divided by elapsed time including the ending drain. The percentiles describe animation callback spacing. These figures cannot establish physical display presentation, controller latency or sustained session performance.
 
@@ -31,8 +72,8 @@ The native still exporter produced a 7680 × 4320 JPEG. That separate rendering 
 ## Next production work
 
 1. **Measure the physical display.** Record several complete playthroughs at the intended refresh rate, including cold loads, switches, large camera turns and close groups. Capture frame presentation, GPU memory pressure and input latency. Aim for 99% of frames below 8.33 ms at 120 Hz or 16.67 ms at 60 Hz.
-2. **Reduce the first-morning spikes.** Profile the shadow pass and the busiest groups. Prewarm the nearest detail levels, upload compressed material mipmaps at controlled intervals and stagger distant formation changes. Track each change against the same camera path and a fixed image comparison.
-3. **Improve the closest five metres.** Commission original scanned faces, hair, hands and tailored clothing with appropriate permissions. Create unique high-resolution champions and distinct supporting casts. Replace the current procedural hair with layered hair cards, measure skin response under neutral light and check cloth collision in motion. The present faces and clothing still read as stylized.
+2. **Reduce the first-morning spikes.** Profile the shadow pass and the busiest groups. Trace the variation between camera headings, check shader reflection and compare wider formation updates against the current prewarmed, compressed build. Track each change against the same camera path and a fixed image comparison.
+3. **Improve the closest five metres.** Commission original scanned faces, hair, hands and tailored clothing with appropriate permissions. Create unique high-resolution champions and distinct supporting casts. Improve the layered hair cards and roots, measure skin response under neutral light and check cloth collision in motion. The present faces and clothing still read as stylized.
 4. **Make movement convincing.** Record and retarget original staged performances. Calibrate changes of direction, carrying and ground contact against those performances. Give opposing champions their own cues, reactions and recoveries. Playtest the current guard and rally timing on physical gamepads.
 5. **Make the wider battle more responsive.** Connect each division’s morale to the visible movement of its ranks. Expand companion and rescue decisions in the one mission. The current front uses simulated pairs, a small set of personal opponents and much larger represented formations.
 6. **Complete the sound and source review.** Record a spatial crowd, distinct voices and quieter mourning ambience. Listen on speakers and headphones. Have advisers check names, timelines, clothing and the treatment of the dead before representing the work as historically reviewed.
