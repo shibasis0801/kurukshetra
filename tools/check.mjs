@@ -1,3 +1,4 @@
+import {capture} from './capture.mjs'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { chromium } from 'playwright-core'
@@ -97,16 +98,13 @@ try {
     await page.route('**/art/diff.jpg', (route) => route.abort(), { times: 1 })
   }
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 })
-  const shot = async (name) =>
-    page.screenshot({
-      path: 'review/' + (remote ? 'live-' : mobile ? 'phone-' : '') + name + '.jpg',
-      quality: 93,
-    })
+  const shot = async name=>{if(!bench)await shots.image(name,await page.screenshot({type:'jpeg',quality:95}))}
   await page.waitForFunction(() => window.game?.ready || window.startFailed, null, { timeout: 55000 })
   console.log('ready', await page.evaluate(() => window.game?.report?.() || window.startFailed))
   assert.equal(await page.evaluate(() => window.startFailed), undefined)
   assert.equal((await report()).state, 'title')
   const entry = await page.locator('script[type=module]').getAttribute('src')
+  const shots=await capture(entry,(remote?'public-':'')+(mobile?'phone':bench?'bench':args.includes('reel')?'reel':'desktop'))
   console.log('Game bundle', entry)
   if (remote)
     assert.ok(
@@ -163,8 +161,8 @@ try {
         const download = page.waitForEvent('download', { timeout: 30000 })
         await page.keyboard.press('p')
         const shot = await download
-        await shot.saveAs('review/Kurukshetra-8k.jpg')
-        const { width, height } = await sharp('review/Kurukshetra-8k.jpg').metadata()
+        await shots.image('Kurukshetra-8k',await readFile(await shot.path()))
+        const { width, height } = await sharp(shots.folder+'/Kurukshetra-8k.jpg').metadata()
         console.log('Photo', width, height)
         assert.deepEqual([width, height], [7680, 4320])
       }
@@ -257,6 +255,7 @@ try {
   }
   assert.deepEqual(responseErrors, [])
   if (errors.length) throw Error(errors.length + ' browser errors')
+  if(!bench)await shots.publish()
 } finally {
   await browser?.close()
   server.close()

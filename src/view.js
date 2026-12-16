@@ -1,3 +1,4 @@
+import {maps} from './materials.js'
 import { contacts } from './contact.js'
 import { assetRequest } from './load.js'
 import * as T from 'three'
@@ -127,24 +128,9 @@ export function world(canvas) {
   let dirty = true
   const loader = new T.TextureLoader()
   const loaded = []
-  for (const [key, name] of Object.entries({
-    terrainMap: 'diff',
-    detailMap: 'nor_gl',
-    skinMap: 'faces',
-    facePaint: 'face-paint.webp',
-    faceNormals: 'face-detail.webp',
-    patina: 'patina.webp',
-    skyMap: 'sky',
-    soilMap: 'sandfine',
-    woodMap: 'timber-lite.webp',
-    linenMap: 'linen.webp',
-    leaves: 'canopy.webp',
-    barkNormal: 'canopyform',
-    goodsMap: 'goods1.webp',
-    goodsNormal: 'goods0.webp',
-  })) {
+  for (const [key, name] of Object.entries(maps)) {
     uniforms[key] = { value: null }
-    const path = 'art/' + name + (name.includes('.') ? '' : '.jpg')
+    const path = 'art/' + name
     loaded.push(
       assetRequest(path, (url) => loader.loadAsync(url)).then((t) => {
         t.wrapS = t.wrapT = T.RepeatWrapping

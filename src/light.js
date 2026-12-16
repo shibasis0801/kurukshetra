@@ -240,14 +240,12 @@ export const frag =
   shared +
   air +
   `
-#ifdef PERSON
 vec3 mapped(vec3 n,vec2 uv,vec2 delta){
  vec3 a=cross(dFdy(place),n), b=cross(n,dFdx(place));
  vec2 x=dFdx(uv),y=dFdy(uv);
  vec3 T=a*x.x+b*y.x,B=a*x.y+b*y.y;
  return normalize(n+(T*delta.x+B*delta.y)*inversesqrt(max(1.e-24,max(dot(T,T),dot(B,B)))));
 }
-#endif
 float shade(vec3 p,float nl){
  vec4 v=lightMatrix*vec4(p,1.);
  vec3 q=v.xyz*.5+.5;
@@ -296,7 +294,7 @@ void main(){
  vec3 soil=texture2D(terrainMap,p*.154).rgb;
  vec3 grain=texture2D(soilMap,rot(.732)*p*.099).rgb;
  vec3 nor=texture2D(detailMap,p*.154).rgb*2.-1.;
- n=normalize(n+vec3(nor.x,0.,nor.y)*.91);
+ n=mapped(n,p*.154,nor.xy*(.68-.27*path));
  albedo=mix(soil*vec3(1.31,1.43,1.42),grain*vec3(.92,.823,.683),.139+.493*path);
  albedo*=vec3(.91,.834,.762)*(.649+.599*bands)*(1.-.27*rut);
  float soot=smoothstep(.467,.788,bands)*min(1.,act)*.63;
@@ -387,7 +385,7 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
    metal=1.;
    vec2 at=vec2(bind.x+bind.z*.746,bind.y-bind.z*.31);
    vec3 brass=texture2D(patina,at*vec2(2.75,10.4)).rgb-.5;
-   n=normalize(n+.255*vec3(brass.xy,brass.x-brass.y));
+   n=mapped(n,at*vec2(2.75,10.4),.42*brass.xy);
    albedo*=.944+.403*brass.z;
    #ifdef PERSON
    if(abs(material-6.)<.1){
@@ -420,12 +418,12 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
    vec4 tex=texture2D(leaves,st);
    if(tex.a<.397)discard;
    vec3 norm=texture2D(barkNormal,st).xyz*2.-1.;
-   n=normalize(n*.57+norm);
+   n=mapped(n,st,norm.xy*.76);
    albedo=tex.rgb*vec3(1.28,.968,.71);
  }
  if(material>15.1&&material<19.5){
    albedo=texture2D(goodsMap,st).rgb;
-   n=normalize(n+.428*(texture2D(goodsNormal,st).rgb-.5));
+   n=mapped(n,st,(texture2D(goodsNormal,st).rg-.5)*.88);
    metal=1.-step(.2,abs(material-18.));
  }
  if(material>19.5){
@@ -453,7 +451,7 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
  if(material==5.){
    vec2 hide=vec2(place.x+.419*place.z,place.y+.669*place.z);
    vec3 variation=texture2D(detailMap,hide*.339).rgb;
-   n=normalize(n+vec3(variation.rg-.5,0.)*.49);
+   n=mapped(n,hide*.339,(variation.rg-.5)*.49);
    albedo*=.938+.159*noise(hide*13.)-.15*smoothstep(.3,1.1,origin.y+1.28-place.y);
  }
  if(material==14.){float burn=noise(place.xz*9.+place.y*6.-time*6.);if(burn<.27)discard;fire=.63+.37*burn;}
@@ -463,7 +461,7 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
   float detail=texture2D(detailMap,buv*.76).b;
   vec3 bump=texture2D(detailMap,buv*.42).rgb-.5;
   float reach=1.-smoothstep(10.,53.,dist);
-  n=normalize(n+reach*.18*vec3(bump.xy,bump.r)*(.29+.71*step(4.5,material)));
+  n=mapped(n,buv*.42,reach*.18*bump.xy*(.29+.71*step(4.5,material)));
   albedo*=1.+reach*(detail-.886)*.471;
   if(abs(material-2.)<.1||abs(material-3.)<.1)albedo*=1.+reach*.039*sin(st.x*1572.)*sin(st.y*1082.);
  }
