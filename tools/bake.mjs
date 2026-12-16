@@ -59,8 +59,12 @@ function write(label, attributes, triangles, targets) {
 }
 for (const label of ['guard', 'woman', 'carrier', 'prince', 'drummer', 'elder']) {
   const g = human(label, 0)
-  const a = Object.fromEntries(Object.entries(g.attributes).map(([k, v]) => [k, v.array]))
-  write(label, a, g.index.array, label === 'guard' ? [3850, 620, 120] : [4100, 700])
+  const a = Object.fromEntries(
+    Object.entries(g.attributes)
+      .filter(([k]) => !k.endsWith('Delta'))
+      .map(([k, v]) => [k, v.array]),
+  )
+  write(label, a, g.index.array, label === 'guard' ? [5490, 740, 132] : [4800, 700])
 }
 const parts = [[], []]
 for (const [i, n] of ['wicker', 'fruit', 'brass', 'bowl'].entries()) {

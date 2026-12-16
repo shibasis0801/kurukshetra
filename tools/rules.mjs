@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { actionPose, contact, strikePose } from '../src/choreography.js'
+import './poses.mjs'
 import { field } from '../src/field.js'
 import { battle, roster } from '../src/battle.js'
 const dt = 1 / 30,
@@ -79,3 +81,42 @@ for (let i = 0; i < 255; i++) {
 }
 assert.ok(shield.parries >= 1)
 console.log('Passed the mission, save, defeat and timed guard checks.')
+
+// Exercise the playable timeline, including a cancelled strike and recovery.
+// The first challenge is placed close enough for every class.
+for (let role = 0; role < 4; role++) {
+  const events = []
+  const b = battle(field(0), record(role), (event) => events.push(event))
+  const target = b.nextEnemy()
+  target.x = b.hero.x + 0.75
+  target.z = b.hero.z - 0.85
+  const before = target.hp
+  b.action('strike', 0)
+  assert.equal(target.hp, before)
+  const tick = 1 / 120
+  const count = Math.floor((contact[role] * roster[role].rate) / tick)
+  for (let j = 0; j < count; j++) b.update(tick, still, 0, false)
+  assert.equal(target.hp, before)
+  assert.equal(b.hero.mode, strikePose(role, 0))
+  b.update(tick, still, 0, false)
+  assert.ok(target.hp < before)
+  assert.ok(b.hero.data[11] >= contact[role])
+  for (let j = 0; j < 72; j++) b.update(tick, still, 0, false)
+  assert.equal(events.filter((k) => k === 'strike').length, 1)
+  b.action('strike', 0)
+  b.update(tick, still, 0, false)
+  assert.equal(b.hero.mode, strikePose(role, 1))
+  const remaining = target.hp
+  b.action('dodge', 0)
+  b.update(tick, still, 0, false)
+  assert.equal(b.hero.mode, actionPose.dodge)
+  for (let j = 0; j < 72; j++) b.update(tick, still, 0, false)
+  assert.equal(target.hp, remaining)
+  b.action('power', 0)
+  b.update(tick, still, 0, false)
+  assert.equal(b.hero.mode, strikePose(role, 0, true))
+  assert.equal(events.includes('power'), false)
+  for (let j = 0; j < 100; j++) b.update(tick, still, 0, false)
+  assert.equal(events.filter((k) => k === 'power').length, 1)
+}
+console.log('Verified contact frames, combos, evasion and ability timing for all fighters.')

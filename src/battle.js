@@ -1,3 +1,4 @@
+import { actionPose as A, contact, enemyContact, evadeSeconds, strikePose } from './choreography.js'
 import {
   PI,
   tau,
@@ -102,6 +103,10 @@ function distance2(x, z, e) {
 }
 function moveTo(e, x, z, yaw = e.yaw, mode = 0, tilt = 0, raise = 0) {
   const d = e.data
+  if (mode === 1) {
+    e.stride = ((e.stride || 0) + Math.min(0.59, hypot(x - e.x, z - e.z)) / 1.5419) % 1
+    d[11] = -Math.max(0.00001, e.stride)
+  } else if (mode !== e.mode) d[11] = 0
   e.x = d[0] = x
   e.z = d[2] = z
   e.y = d[1] = ground(x, z) + raise
@@ -134,7 +139,8 @@ export function battle(world, record, emit, restored = null) {
   let elapsed = restored?.elapsed || 0,
     ended = !!restored?.finished,
     carried = null,
-    aim = null,
+    stroke = null,
+    stride = 0,
     attack = 0,
     guard = false,
     evade = 0,
@@ -142,8 +148,7 @@ export function battle(world, record, emit, restored = null) {
     special = restored?.special ?? 0,
     combo = 0,
     chain = 0,
-    signal = 0,
-    fallen = 0
+    signal = 0
   const fighters = [],
     threats = [],
     aided = [],
@@ -172,6 +177,8 @@ export function battle(world, record, emit, restored = null) {
   }
   world.effects = effects
   const hero = actor(restored?.x ?? 0.03, restored?.z ?? 8.31, stats.color, 'hero' + role, stats.body)
+  world.player = hero
+  hero.previousPose = { mode: A.ready, progress: 0, weight: 0, age: 1, duration: 0.1 }
   hero.hp = restored?.hp || stats.life
   hero.stamina = 100
   if (act === 0)
@@ -377,6 +384,7 @@ export function battle(world, record, emit, restored = null) {
     b.hp -= dmg * (0.9 + 0.002 * morale)
     if (!b.boss || !b.wind) {
       b.shock = 0.25
+      b.recover = 0
       b.wind = 0
       b.delay = 0.57
     }
@@ -411,6 +419,49 @@ export function battle(world, record, emit, restored = null) {
       if (++hit >= maxHit) break
     }
   }
+  function beginStroke(yaw, gift = false) {
+    const target = lock || nextEnemy()
+    const duration = gift ? [0.676, 0.763, 0.655, 0.528][role] : stats.rate * (combo === 2 ? 1.13 : 1)
+    const dash = gift && role === 3 && target && distance(hero, target) < 8
+    attack = duration
+    stroke = {
+      target,
+      duration,
+      gift,
+      fired: false,
+      yaw,
+      pose: strikePose(role, combo, gift),
+      dash: dash ? [hero.x, hero.z, target.x - 0.97, target.z - 0.61] : null,
+    }
+    emit('swing')
+  }
+  function impact(s) {
+    if (s.gift) {
+      flash = 0.57
+      emit('power', stats.style)
+      hero.stamina = 100
+      morale = min(100, morale + 7)
+      if (role === 2) {
+        hero.hp = min(stats.life, hero.hp + 44)
+        signal = 4.7
+      }
+      for (const f of threats)
+        if (!f.down && !f.hidden && distance(f, hero) < [13, 5.35, 4.4, 5][role]) {
+          if (!role) trail(f, 0x92dcff)
+          harm(f, [46, 78, 38, 57][role])
+        }
+      crowd([10, 6, 5, 5][role], 8)
+      burst(hero.x, hero.y + 0.8, hero.z, stats.color, 26)
+      return
+    }
+
+    const b = s.target
+    crowd(stats.range * 0.91, role === 1 ? 3 : 1)
+    if (!b || b.down || b.hidden || distance(hero, b) > stats.range) return
+    if (!role) trail(b, 0xffdc8b)
+    harm(b, stats.power * (combo === 2 ? 1.53 : 1))
+    emit('strike')
+  }
   function action(k, yaw) {
     if (hero.hp <= 0) return
     if (k === 'help') {
@@ -420,6 +471,8 @@ export function battle(world, record, emit, restored = null) {
       }
       let e = reach()
       if (e && distance(e, hero) < 2.52) {
+        if (attack > 0 && stroke.gift && !stroke.fired) ability = 0
+        attack = evade = 0
         carried = e
         emit('carry', e.name)
         return
@@ -435,35 +488,16 @@ export function battle(world, record, emit, restored = null) {
       lock = lock ? null : nextEnemy()
       return
     }
-    if (k === 'power' && phase() !== 'truce' && ability <= 0 && !carried) {
+    if (k === 'power' && phase() !== 'truce' && ability <= 0 && !carried && evade <= 0) {
       ability = 8.9
-      flash = 0.57
-      attack = 0.54
-      combo = 1
-      emit('power', stats.style)
-      hero.stamina = 100
-      morale = min(100, morale + 7)
-      if (role === 2) {
-        hero.hp = min(stats.life, hero.hp + 44)
-        signal = 4.7
-      }
-      const b = nextEnemy()
-      if (b && role === 3 && distance(hero, b) < 8) {
-        hero.x = b.x - 0.97
-        hero.z = b.z - 0.61
-      }
-      for (const f of threats)
-        if (!f.down && !f.hidden && distance(f, hero) < [13, 5.35, 4.4, 5][role]) {
-          if (!role) trail(f, 0x92dcff)
-          harm(f, [46, 78, 38, 57][role])
-        }
-      crowd([10, 6, 5, 5][role], 8)
-      burst(hero.x, hero.y + 0.8, hero.z, stats.color, 26)
+      beginStroke(yaw, true)
       return
     }
     if (k === 'dodge' && hero.stamina >= 21 && evade <= 0 && !carried) {
       hero.stamina -= 21
-      evade = 0.397
+      if (attack > 0 && stroke.gift && !stroke.fired) ability = 0
+      attack = 0
+      evade = evadeSeconds
       emit('dodge')
     }
     if (k === 'call' && special <= 0) {
@@ -481,26 +515,15 @@ export function battle(world, record, emit, restored = null) {
       k === 'strike' &&
       phase() !== 'truce' &&
       !carried &&
+      evade <= 0 &&
       !guard &&
       attack <= 0 &&
       hero.stamina >= 12
     ) {
-      aim = lock || nextEnemy()
-      attack = stats.rate
       hero.stamina -= 12
       combo = chain > 0 ? (combo + 1) % 3 : 0
       chain = 1.46
-      const d = aim ? distance(hero, aim) : 100
-      crowd(stats.range * 0.91, role === 1 ? 3 : 1)
-      if (d < stats.range) {
-        hero.yaw = direction(hero, aim)
-        if (!role) trail(aim, 0xffdc8b)
-        harm(aim, stats.power * (combo === 2 ? 1.53 : 1))
-        emit('strike')
-      } else {
-        hero.yaw = yaw
-        emit('swing')
-      }
+      beginStroke(yaw)
     }
   }
   function drop(delivered) {
@@ -523,7 +546,7 @@ export function battle(world, record, emit, restored = null) {
     guardTime = block ? guardTime + dt : 0
     if (abs(side) > 0.18) guardSide = Math.sign(side)
     else guardSide = 0
-    guard = block && !carried && attack <= 0 && hero.stamina > 1
+    guard = block && !carried && evade <= 0 && attack <= 0 && hero.stamina > 1
     const speed = carried
       ? 2.73
       : stats.speed * (evade > 0 ? 8.2 : guard ? 2.14 : sprint && hero.stamina > 4 ? 7.444 : 4.572)
@@ -534,6 +557,12 @@ export function battle(world, record, emit, restored = null) {
     let x = hero.x + dt * vx * speed,
       z = hero.z + dt * vz * speed,
       running = hypot(vx, vz) > 0.081
+    if (attack > 0 && stroke.dash) {
+      const [sx, sz, ex, ez] = stroke.dash
+      const t = ramp(0.07, contact[role], 1 - attack / stroke.duration)
+      x = mix(sx, ex, t)
+      z = mix(sz, ez, t)
+    }
     for (const [a, b, r] of world.solid) {
       if (abs(a - x) > r + 0.28 || abs(b - z) > r + 0.28) continue
       const d = hypot(x - a, z - b)
@@ -543,28 +572,73 @@ export function battle(world, record, emit, restored = null) {
         z = b + (z - b) * k
       }
     }
-    if (guard || attack > 0 || lock) aim = lock || nextEnemy()
-    const turn =
-      aim && (lock || guard || attack > 0) && distance(aim, hero) < max(6, stats.range)
-        ? direction(hero, aim)
-        : running
-          ? atan2(-vx, -vz)
-          : yaw
+    const target = attack > 0 ? stroke.target : guard || lock ? lock || nextEnemy() : null
+    let turn =
+      target && distance(target, hero) < max(6, stats.range)
+        ? direction(hero, target)
+        : attack > 0
+          ? stroke.yaw
+          : running && evade <= 0
+            ? atan2(-vx, -vz)
+            : yaw
+    if (attack > 0 && stroke.fired) turn = stroke.yaw
+    else if (attack > 0) stroke.yaw = turn
+    const arc = atan2(sin(turn - hero.yaw), cos(turn - hero.yaw))
+    turn = hero.yaw + arc * (1 - Math.exp(-dt * (attack > 0 ? 32 : 19)))
     let mode = carried
-      ? 10
+      ? running
+        ? A.transport
+        : A.carry
       : evade > 0
-        ? 9
+        ? A.dodge
         : guard
-          ? 7
+          ? A.guard
           : attack > 0
-            ? 5 + (combo % 2)
-            : shaken > 0.25
-              ? 8
+            ? stroke.pose
+            : shaken > 0
+              ? A.recoil
               : running
-                ? 1
-                : 0
+                ? A.run
+                : ended || phase() === 'truce'
+                  ? 0
+                  : A.ready
+    const blend = hero.previousPose
+    if (mode !== hero.mode) {
+      blend.mode = hero.mode
+      blend.progress = hero.data[11]
+      blend.duration =
+        mode === A.recoil
+          ? 0.041
+          : mode === A.dodge
+            ? 0.059
+            : attack > 0
+              ? min(0.082, stats.rate * 0.227)
+              : 0.118
+      blend.age = 0
+    }
+    blend.age += dt
+    blend.weight = 1 - ramp(0, blend.duration, blend.age)
+    const prevStride = stride
+    if (running) stride += hypot(x - hero.x, z - hero.z) / (carried ? 1.66 : sprint ? 3.46 : 2.68)
+    blend.stride = stride % 1
+    const stepping = running && (mode === A.guard || (mode >= A.opening && mode < A.run))
+    blend.gait = mix(blend.gait || 0, stepping ? 0.82 : 0, 1 - Math.exp(-dt * 22))
     moveTo(hero, clamp(x, -189, 189), clamp(z, -197, 195), turn, mode)
-    hero.data[11] = attack > 0 ? clamp(1 - attack / stats.rate) : running ? speed / 3.6 : 0
+    hero.data[11] =
+      mode === A.dodge
+        ? clamp(1 - evade / evadeSeconds)
+        : mode === A.guard
+          ? clamp(guardTime / 0.35)
+          : mode === A.recoil
+            ? clamp(1 - shaken / 0.425)
+            : attack > 0
+              ? clamp(1 - attack / stroke.duration)
+              : stride % 1
+    if (attack > 0 && !stroke.fired && hero.data[11] >= contact[role]) {
+      stroke.fired = true
+      if (!ended && phase() !== 'truce') impact(stroke)
+    }
+    if (running && Math.floor(prevStride * 2) !== Math.floor(stride * 2)) emit('step')
     if (carried) {
       moveTo(carried, hero.x, hero.z, turn + PI / 2, 0, 1.571, 1.296)
       if (distance(hero, safe) < 1.92) drop(true)
@@ -572,10 +646,6 @@ export function battle(world, record, emit, restored = null) {
     if (!guard && evade <= 0 && attack <= 0)
       hero.stamina = clamp(hero.stamina + dt * (sprint && running ? -8 : 21), 0, 100)
     else if (guard) hero.stamina = max(0, hero.stamina - dt * 2.3)
-    if (running && elapsed > fallen) {
-      emit('step')
-      fallen = elapsed + (sprint ? 0.288 : 0.401)
-    }
   }
   function fight(dt, t) {
     const truce = phase() === 'truce'
@@ -603,6 +673,7 @@ export function battle(world, record, emit, restored = null) {
       e.delay -= dt
       e.shock -= dt
       if (truce) {
+        e.recover = 0
         e.wind = 0
         moveTo(e, e.x, e.z, e.yaw, 0, ramp(11, 14, elapsed) * (1 - ramp(28, 31, elapsed)) * 1.54)
         continue
@@ -611,19 +682,28 @@ export function battle(world, record, emit, restored = null) {
       const d = distance(e, hero),
         az = direction(e, hero)
       if (e.shock > 0) {
-        moveTo(e, e.x + dt * sin(az) * 1.33, e.z + dt * cos(az) * 1.33, az, 8)
+        moveTo(e, e.x + dt * sin(az) * 1.33, e.z + dt * cos(az) * 1.33, az, A.recoil)
+        e.data[11] = 1 - clamp(e.shock / 0.255)
+        continue
+      }
+      if (e.recover > 0) {
+        e.recover = max(0, e.recover - dt)
+        moveTo(e, e.x, e.z, az, e.side === 1 ? A.right : A.left)
+        e.data[11] = mix(1, enemyContact, e.recover / 0.358)
         continue
       }
       if (e.wind > 0) {
         e.wind -= dt
-        moveTo(e, e.x, e.z, az, 6)
-        e.data[11] = 1 - e.wind / 0.795
+        moveTo(e, e.x, e.z, az, e.side === 1 ? A.right : A.left)
+        e.data[11] = enemyContact * clamp(1 - e.wind / 0.795)
         if (e.wind <= 0) {
+          e.recover = 0.358
           e.delay = 1.45
           if (d < 1.976 && evade <= 0) {
             if (guard) {
               let perfect = guardTime < 0.32 && (guardSide === e.side || guardSide === 0)
               hero.stamina = max(0, hero.stamina - (perfect ? 0 : role === 2 ? 3 : 9))
+              e.recover = 0
               e.shock = perfect ? 1.12 : 0.46
               burst(hero.x, hero.y + 1.4, hero.z, 0xffdd96, perfect ? 15 : 6)
               if (perfect) {
@@ -657,7 +737,8 @@ export function battle(world, record, emit, restored = null) {
           0.99,
         )
       } else {
-        moveTo(e, e.x, e.z, az, 7)
+        moveTo(e, e.x, e.z, az, A.guard)
+        e.data[11] = 1
         if (e.delay <= 0) {
           e.wind = 0.795
           e.side = e.cycle++ % 2 ? 1 : -1
@@ -671,7 +752,7 @@ export function battle(world, record, emit, restored = null) {
         if (walk(f, b.x - 0.48, b.z + 0.66 * (i - 1), 5.42, dt, 0.78) < 1.1) {
           moveTo(f, f.x, f.z, direction(f, b), 5)
           f.data[11] = (t * 1.93 + i * 0.33) % 1
-          if (f.delay <= 0) {
+          if (f.delay <= 0 && f.data[11] >= enemyContact && f.data[11] < enemyContact + 0.216) {
             harm(b, 5 + morale * 0.091)
             f.delay = 1.98
           }
@@ -745,7 +826,7 @@ export function battle(world, record, emit, restored = null) {
             (s * PI) / 2,
             beat < 0.62 ? (p > 3 ? 5 : 6) : 7,
           )
-          e.data[11] = beat / 0.62
+          e.data[11] = beat < 0.62 ? beat / 0.62 : 1
         }
       }
     }
@@ -756,7 +837,8 @@ export function battle(world, record, emit, restored = null) {
     elapsed += dt
     ability -= dt
     flash -= dt
-    attack -= dt
+    attack = max(0, attack - dt)
+    if (phase() === 'truce') attack = 0
     evade -= dt
     chain -= dt
     signal -= dt

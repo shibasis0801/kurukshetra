@@ -89,6 +89,11 @@ async function start() {
     $('continue').hidden = false
   }
   function show(k) {
+    if (k !== 'pick' && cam.view?.enabled) {
+      cam.clearViewOffset()
+      cam.fov = 54
+      cam.updateProjectionMatrix()
+    }
     state = k
     for (let id of ['title', 'pick', 'hud', 'panel']) $(id).hidden = id !== (k === 'play' ? 'hud' : k)
     if (k !== 'play') {
@@ -162,7 +167,10 @@ async function start() {
     document
       .querySelectorAll('[data-role]')
       .forEach((b) => b.classList.toggle('on', i === +b.dataset.role))
-    if (preview) preview.hidden = true
+    if (preview) {
+      const j = app.world.entries.indexOf(preview)
+      if (j >= 0) app.world.entries.splice(j, 1)
+    }
     const x = -0.53,
       z = 7.819
     preview = {
@@ -599,11 +607,26 @@ async function start() {
         const px = preview.x,
           pz = preview.z,
           y = preview.y
-        cam.position.set(px + 0.74, y + 1.29, pz + 2.35)
-        cam.lookAt(px - (touch ? 0.29 : 0.881), y + 1.017, pz)
-        preview.data[3] = PI + 0.56 + (cfg.reduced ? 0 : sin(time * 0.53) * 0.215)
+        const body = preview.scale
+        const portrait = innerWidth >= 760 || innerWidth > innerHeight
+        cam.fov = portrait ? 34.5 : 38
+        cam.setViewOffset(
+          innerWidth,
+          innerHeight,
+          -innerWidth * (portrait ? 0.183 : 0),
+          portrait ? 0 : innerHeight * 0.195,
+          innerWidth,
+          innerHeight,
+        )
+        cam.position.set(px + 0.144 * body, y + 1.548 * body, pz + (portrait ? 1.318 : 1.819) * body)
+        cam.lookAt(px, y + (portrait ? 1.53 : 1.585) * body, pz)
+        preview.data[3] =
+          PI +
+          0.108 +
+          [0.246, -0.334, 0.16, -0.252][record.role] +
+          (cfg.reduced ? 0 : sin(time * 0.52) * 0.091)
       } else frame(dt)
-      app.draw(time, age)
+      app.draw(time, age, state === 'pick')
       if (playing()) {
         updateHud()
         if (now - sceneStart > 1150) app.tune(ms)
@@ -661,9 +684,35 @@ async function start() {
       }
     },
   })
+  // Local review only. Capture this canvas and its own sound graph.
+  if (location.hostname === '127.0.0.1') {
+    game.recordStream = () => {
+      const stream = canvas.captureStream(30)
+      const audio = sfx.tap()
+      for (const t of audio.getAudioTracks()) stream.addTrack(t)
+      return stream
+    }
+  }
   app.resize()
   change(0)
   await app.ready
+  // The worker's optional silent cast preview yields on the first input.
+  if (location.hash === '#cast' && location.hostname === '127.0.0.1') {
+    record = { role: 0, saved: [], done: [false, false, false] }
+    show('pick')
+    pick(0)
+    const loop = setInterval(() => {
+      if (state !== 'pick') return stop()
+      pick((record.role + 1) % roster.length)
+    }, 8600)
+    const stop = () => {
+      clearInterval(loop)
+      window.removeEventListener('pointerdown', stop)
+      window.removeEventListener('keydown', stop)
+    }
+    window.addEventListener('pointerdown', stop)
+    window.addEventListener('keydown', stop)
+  }
   requestAnimationFrame(render)
 }
 start().catch((err) => {

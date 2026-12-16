@@ -820,3 +820,72 @@ th:first-child {
     font-size: 11px;
   }
 }
+
+@media (max-width: 759px) and (orientation: portrait) {
+  #pick {
+    padding: clamp(29dvh, calc(100dvh - 425px), 51dvh) 6% 3dvh;
+    background: linear-gradient(to bottom, transparent 25%, #150f0c88 37%, #100d0af5 58%, #100e0d 100%);
+  }
+  #pick .mast {
+    display: none;
+  }
+  #pick h2 {
+    margin: 0 0 1.8dvh;
+    font-size: clamp(25px, 6vw, 34px);
+  }
+  #roster {
+    width: 100%;
+    margin-bottom: 2dvh;
+  }
+  #roster button {
+    padding: clamp(8px, 1.1dvh, 14px) 12px;
+    min-height: 44px;
+  }
+  #roster p {
+    max-width: none;
+    margin-top: 5px;
+  }
+  #roster button:not(.on) p {
+    display: none;
+  }
+  #roster strong {
+    font-size: clamp(20px, 5vw, 26px);
+  }
+  #roster span {
+    margin-left: 12px;
+    letter-spacing: 0.12em;
+  }
+  #pick .tagline {
+    margin-top: 2dvh;
+    max-width: 94%;
+    line-height: 1.4;
+  }
+}
+@media (max-height: 555px) and (orientation: landscape) {
+  #pick {
+    padding: 5vh 5vw;
+  }
+  #pick h2 {
+    margin: 0 0 2.5vh;
+    font-size: 23px;
+  }
+  #pick .mast {
+    display: none;
+  }
+  #roster {
+    width: 49vw;
+    margin-bottom: 3vh;
+  }
+  #roster button {
+    padding: 6px 12px;
+  }
+  #roster strong {
+    font-size: 19px;
+  }
+  #roster button:not(.on) p {
+    display: none;
+  }
+  #roster p {
+    margin-top: 3px;
+  }
+}

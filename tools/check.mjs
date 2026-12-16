@@ -57,11 +57,13 @@ try {
     ],
   })
   const page = await browser.newPage({
-    viewport: mobile
-      ? { width: 412, height: 873 }
-      : monitor
-        ? { width: 2560, height: 1440 }
-        : { width: 1440, height: 810 },
+    viewport: args.includes('reel')
+      ? { width: 1920, height: 1080 }
+      : mobile
+        ? { width: 412, height: 873 }
+        : monitor
+          ? { width: 2560, height: 1440 }
+          : { width: 1440, height: 810 },
     isMobile: mobile,
     hasTouch: mobile,
     deviceScaleFactor: 1,
@@ -113,7 +115,10 @@ try {
     )
   await delay(640)
   await shot('title')
-  if (!args.includes('short') && !errors.length) {
+  if (args.includes('reel')) {
+    const { film } = await import('./reel.mjs')
+    await film(page, shot, report)
+  } else if (!args.includes('short') && !errors.length) {
     await page.locator('#enter').click()
     await delay(477)
     await shot('fighters')
@@ -238,6 +243,7 @@ try {
         JSON.stringify(
           {
             url: remote || 'local',
+            bundle: entry,
             viewport: page.viewportSize(),
             quality,
             uncap,

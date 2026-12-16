@@ -1,0 +1,200 @@
+import * as T from 'three'
+import features from './features.bin'
+import expression from './expression.bin'
+import { abs, cos, sin, ramp, PI, rng, gold, tau } from './base.js'
+
+// MPFB deviations from the same neutral mesh used in Akbar, in tenths of a millimetre.
+const count = features.length / 38
+const indices = new Uint16Array(features.buffer, features.byteOffset, count)
+const offsets = new Int8Array(features.buffer, features.byteOffset + count * 2, 36 * count)
+export function sculpt(g, role, kind) {
+  const p = g.attributes.position
+  const preset =
+    [3, 11, 6, 4][role] ??
+    ({ woman: 2, elder: 6, prince: 5, guard: 0, drummer: 10, carrier: 1 }[kind] || 0)
+  for (let j = 0; j < count; j++) {
+    const i = indices[j],
+      k = 3 * (preset * count + j)
+    for (let d = 0; d < 3; d++) p.array[i * 3 + d] += offsets[k + d] * 0.0001
+  }
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i),
+      ax = abs(x)
+    // Broader jaws, temples and necks, without moving the eye sockets or rig.
+    if (y > 1.39) {
+      const chin = (1 - ramp(1.53, 1.593, y)) * ramp(1.43, 1.49, y)
+      const bulk = role === 1 ? 0.194 : role === 2 ? 0.104 : role === 0 ? 0.042 : role === 3 ? 0.073 : 0
+      x *= 1 + bulk * chin
+      z += bulk * chin * (z + 0.055) * 0.27
+      const ridge =
+        (1 - ramp(0.004, 0.024, abs(y - 1.617))) * (1 - ramp(0.023, 0.047, ax)) * ramp(0.085, 0.119, -z)
+      y -= ridge * (role === 1 ? 0.004 : 0.0022)
+      z -= ridge * 0.002
+    } else if (role === 1 && ax > 0.13 && y > 0.89) {
+      const a = ramp(0.89, 1.08, y) * (1 - ramp(1.32, 1.39, y))
+      x += (x - Math.sign(x) * 0.19) * a * 0.235
+      z += (z - 0.024) * a * 0.26
+    }
+    // Curl the open bind-pose fingers inward around each hand's grip.
+    if (kind !== 'woman' && kind !== 'carrier' && ax > 0.15 && y < 0.838 && y > 0.685) {
+      const t = 1 - ramp(0.699, 0.839, y)
+      x += Math.sign(x) * (0.016 * t - 0.023 * t * t)
+      z += (x > 0 ? 0.056 : 0.058) * t * t
+      y += 0.081 * t * t
+    }
+    p.setXYZ(i, x, y, z)
+  }
+}
+
+// The extra attributes are present only on close meshes, never on the thousands
+// of simplified instances. Each face unit stores sparse signed displacements.
+export function expressive(g) {
+  const a = new DataView(expression.buffer, expression.byteOffset, expression.length)
+  for (const [k, name] of ['blinkDelta', 'cheekDelta', 'mouthDelta'].entries()) {
+    const data = new Int8Array(g.attributes.position.count * 3)
+    for (let j = 0; j < expression.length; j += 11) {
+      const id = a.getUint16(j, true)
+      for (let d = 0; d < 3; d++) data[id * 3 + d] = a.getInt8(j + 2 + k * 3 + d)
+    }
+    g.setAttribute(name, new T.BufferAttribute(data, 3))
+  }
+  return g
+}
+
+export function portrait(f, kind, role, bodyCount) {
+  const woman = kind === 'woman',
+    elder = kind === 'elder',
+    aged = elder || role === 2
+  const ey = woman ? 1.598 : elder ? 1.5975 : 1.6013,
+    ez = woman ? -0.094 : elder ? -0.095 : -0.09928
+  const hair = aged ? 0x3c312c : role === 3 ? 0x2b1c17 : 0x201717
+  const hero = role >= 0,
+    rand = rng(1235 + role * 12)
+  f.j = 4
+  for (const i of [-1, 1]) {
+    let x = (woman ? 0.0306 : 0.029) * i
+    const start = f.count
+    f.oval(x, ey, ez, 0.0177, 0.0155, 0.01755, 0xffffff, 8, 0, 0, 0, hero ? 32 : 16)
+    for (let k = start; k < f.count; k++) {
+      f.u[k * 2] = (f.p[k * 3] - x) / 0.0177
+      f.u[k * 2 + 1] = (f.p[k * 3 + 1] - ey) / 0.0155
+    }
+    f.ring(0.077 * i, 1.537, -0.014, 0.0146, 0.00205, gold, 1, 0, 0.69 * i, 0, 20)
+    if (hero) {
+      f.oval(0.077 * i, 1.552, -0.016, 0.006, 0.007, 0.005, gold, 1)
+      f.oval(0.078 * i, 1.52, -0.014, 0.0051, 0.008, 0.004, 0xd7c6a2, 11)
+    }
+  }
+  f.oval(0, 1.665, -0.007, 0.083, 0.062, 0.097, hair, 10, 0, 0, 0, 26)
+  f.oval(0, 1.592, 0.045, 0.076, 0.098, 0.052, hair, 10)
+  if (woman || elder || role === 1) f.oval(0, 1.656, 0.088, 0.073, 0.075, 0.067, hair, 10)
+  // Layered wavy locks. Every ribbon has a rounded cross-section and tapers
+  // independently, so the hairline continues into the silhouette.
+  const locks = hero ? 88 : 14
+  for (let i = 0; i < locks; i++) {
+    let a = ((i + 0.5) / locks - 0.5) * 3.76,
+      phi = rand() * tau
+    const len =
+      (role === 1 ? 0.206 : role === 3 ? 0.246 : hero ? 0.305 : 0.187) +
+      rand() * 0.058 -
+      0.071 * (1 - cos(a))
+    const shade = aged && rand() > 0.76 ? 0x675a49 : rand() > 0.7 ? 0x39251f : hair
+    f.sheet(
+      hero ? 6 : 3,
+      hero ? 17 : 5,
+      (u, t) => {
+        const w = (hero ? 0.019 : 0.03) * (1 - t ** 4)
+        const wave = 0.004 * sin(14 * t + phi) * t
+        const r = 0.075 + 0.022 * t + 0.004 * cos(6 * t + phi) + 0.005 * sin(u * PI) + wave
+        return [
+          r * sin(a) + (u - 0.5) * w * cos(a) + 0.013 * sin(7 * t + phi) * t * t,
+          1.711 - len * t + 0.009 * sin(a * 6 + t * 2),
+          -0.013 +
+            (0.092 + 0.042 * t * t + 0.009 * sin(u * PI) + wave) * cos(a) -
+            (u - 0.5) * w * sin(a) +
+            0.037 * t * t,
+        ]
+      },
+      shade,
+      10,
+    )
+  }
+  if (woman) return
+  // Fit each lock of facial hair to the individual jaw, including its morph.
+  const roots = []
+  for (let i = 0; i < bodyCount; i++) {
+    const j = i * 3,
+      x = f.p[j],
+      y = f.p[j + 1],
+      z = f.p[j + 2]
+    if (y > 1.488 && y < 1.597 && z < -0.027 && f.n[j + 2] < -0.08) roots.push([x, y, z])
+  }
+  const beard = role === 1 || aged
+  function tuft(x, y, length, dx, w, col, lip) {
+    let best = 0.01,
+      z = -0.12
+    for (const [px, py, pz] of roots) {
+      const d = (px - x) ** 2 + (py - y) ** 2
+      if (d < best) {
+        best = d
+        z = pz
+      }
+    }
+    if (best > 0.00017) return
+    f.sheet(
+      3,
+      hero ? 5 : 3,
+      (u, t) => {
+        const s = (u - 0.5) * w * (1 - 0.97 * t) * (0.27 + 0.73 * ramp(0, 0.31, t))
+        return [
+          x + s + dx * t + 0.0011 * sin(x * 870 + 8 * t) * t,
+          y + 0.002 - length * t + (lip ? 0.003 * t * t : 0),
+          z +
+            0.002 -
+            0.001 * sin(PI * u) -
+            (0.006 + length * 0.14) * sin(PI * t) +
+            0.006 * t * t +
+            Math.sign(x) * s * 0.6,
+        ]
+      },
+      col,
+      10,
+    )
+  }
+  if (beard) {
+    for (let i = 0; i < (hero ? 735 : 65); i++) {
+      const x = (rand() - 0.5) * (role === 1 ? 0.148 : 0.135),
+        q = abs(x) / 0.073
+      const y = 1.492 + 0.039 * q * q + rand() * (0.03 + 0.024 * q)
+      if (y > 1.52 && abs(x) < 0.025) continue
+      tuft(
+        x,
+        y,
+        (0.024 + rand() * 0.018) * (role === 1 ? 1.2 : 0.84),
+        -x * 0.17 + 0.003 * sin(i),
+        0.0035 + rand() * 0.0041,
+        aged && rand() > 0.58 ? 0x655244 : hair,
+        false,
+      )
+    }
+  }
+  if (role !== 0 || beard) {
+    const num = hero ? 81 : 12
+    for (const s of [-1, 1])
+      for (let i = 0; i < num; i++) {
+        const t = i / num,
+          x = (0.001 + 0.031 * t) * s
+        tuft(
+          x,
+          1.552 + 0.003 * rand() - 0.01 * t * t,
+          0.012 + rand() * 0.005,
+          s * (0.009 + 0.004 * t),
+          0.0049,
+          aged && rand() > 0.57 ? 0x78675a : hair,
+          true,
+        )
+      }
+  }
+}

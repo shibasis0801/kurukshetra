@@ -42,22 +42,28 @@ Open [the loopback preview](http://127.0.0.1:4178/). The preview reloads after a
 
 Use a dedicated worker checkout with dependencies installed. Run `npm run preview` there once and open the loopback preview on its display. From the editing checkout run `BUILD_HOST=m1-worker BUILD_DIR=/absolute/path/to/worker-checkout npm run worker`. The watcher uses SSH and rsync, copies game files, and runs the compiler on the worker. Stop the watcher with Ctrl-C. Reinstall dependencies on the worker if the lockfile changes. Preview refresh saves a checkpoint before loading the new title screen. Use **Continue** to resume.
 
+On the worker, [the cast preview](http://127.0.0.1:4178/#cast) cycles through the four fighters every 8.6 seconds. Click or press a key to stop the rotation and play. This preview mode is available only on the loopback address.
+
 ## Verification
 
 ```sh
 npm test
 node tools/check.mjs roles photo ultra
 node tools/check.mjs mobile
+node tools/check.mjs reel fast
+node tools/check.mjs bench ultra uncapped monitor
 node tools/check.mjs bench auto uncapped monitor
 node tools/check.mjs bench fast uncapped monitor
 node tools/check.mjs https://kurukshetra.shibasis.dev
 ```
 
-The tests use their own temporary Chrome profile. Screenshots and measurements go in `review/`. Run GPU checks sequentially. `tools/rules.mjs` plays through all four roles with the actual simulation, then tests defeat and timed guarding. The browser runs check rendering, audio signal, combat input, tactical view, pause, credits, resume and cuts. `photo` verifies the exported JPEG dimensions.
+The tests use their own temporary Chrome profile. Screenshots and measurements go in `review/`. Run GPU checks sequentially. `tools/rules.mjs` plays through all four roles with the actual simulation, then tests defeat, timed guarding, combos, action timing and cancellation. It also checks the 2,496 skeletal samples for continuous loops, rotation spikes and foot placement. The browser runs check rendering, audio signal, combat input, tactical view, pause, credits, resume and cuts. `photo` verifies the exported JPEG dimensions. `reel` uses FFmpeg to join a short recording of each character at 1920 × 1080 in `review/Kurukshetra.mp4`. It records just the game canvas and the game’s own mix.
 
 ## Content and engineering
 
 The renderer uses instanced Three.js geometry, distance-based detail, streamed textures, a skeletal pose texture, animated cloth and procedural combat poses. The battle simulation separates the persistent ranks, paired front-line encounters and opponents at the crossing. All image and audio assets load from the same origin.
+
+The four champions have individual face shapes, expressions, beards or braids, headpieces and armour. Close views add fine skin relief and material detail. The battle animation uses 26 original full-body actions sampled at 96 poses per action. The game and renderer share the timing of each contact. The lower body follows distance travelled while guarding and attacking, and nearby foot shadows follow the same skeleton.
 
 The [in-game source register](src/pages.js) lists the art, scan, motion, font and sound sources with links. [Thirteen passages](src/books.json) ground the narrative. The models and effects use original designs. The following design references informed the controls and battle structure.
 

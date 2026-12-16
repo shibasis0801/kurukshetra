@@ -197,6 +197,56 @@ export function reconstruction(renderer, camera, post, quad, screen) {
       gl_FragColor=vec4(mix(prior,sampleRGB,mix(w,1.,reject)),zCode);
     }`,
   })
+  // In motion most history is reprojected, so avoid a long edge search on
+  // every newly visible pixel. Two diagonal bilinear samples bound the
+  // surviving history. Keep the full edge treatment when the camera rests.
+  const travel = new T.ShaderMaterial({
+    ...settings,
+    uniforms: u,
+    vertexShader: accumulate.vertexShader,
+    fragmentShader: `
+      varying vec2 st;
+      varying vec3 vRayClip;
+      uniform sampler2D frame,depth,lastFrame;
+      uniform vec3 prevOrigin;
+      uniform vec4 frustum;
+      uniform vec2 size,offset;
+      float code(float z){return log2(max(.05,z))*.058+.262;}
+      void main(){
+        vec2 at=st*size+offset;
+        ivec2 cell=ivec2(clamp(floor(at),vec2(0.),size-1.));
+        vec2 error=at-vec2(cell)-.5;
+        float zRaw=texelFetch(depth,cell,0).r;
+        float invZ=frustum.z+frustum.w*zRaw;
+        vec3 p=vRayClip+prevOrigin*invZ;
+        vec2 uv=p.xy*(.5/p.z)+.5;
+        vec4 old=texture2D(lastFrame,uv);
+        vec2 px=1./size;
+        vec3 now=texture2D(frame,at*px).rgb;
+        float z=1./invZ;
+        float zCode=code(z);
+        vec3 centre=texelFetch(frame,cell,0).rgb;
+        float trust=1.-smoothstep(.003,.01,abs(code(p.z*z)-old.a));
+        if(p.z<=0.||min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.)trust=0.;
+        float hit=1.-smoothstep(.009,.28,dot(error,error));
+        vec3 delta=old.rgb-now;
+        float diff=max(abs(delta.r),max(abs(delta.g),abs(delta.b)));
+        if(diff>.039){
+          vec2 dx=vec2(.576,error.x*error.y<0.?-.576:.576)*px;
+          vec3 a=texture2D(frame,at*px-dx).rgb;
+          vec3 b=texture2D(frame,at*px+dx).rgb;
+          vec3 lo=min(now,min(centre,min(a,b))),hi=max(now,max(centre,max(a,b)));
+          vec3 limited=clamp(old.rgb,lo-.014,hi+.014);
+          vec3 excess=abs(limited-old.rgb);
+          trust*=1.-smoothstep(.015,.149,max(excess.x,max(excess.y,excess.z)));
+          old.rgb=limited;
+          now+=clamp(now-.5*(a+b),-.072,.072)*.33;
+        }
+        vec3 fresh=now+clamp(centre-now,-.082,.082)*(.83*hit);
+        float keep=trust*(.913-.355*hit-.157*smoothstep(.06,.281,diff));
+        gl_FragColor=vec4(mix(fresh,old.rgb,keep),zCode);
+      }`,
+  })
   const tex = { value: null }
   const present = new T.ShaderMaterial({
     ...settings,
@@ -288,12 +338,13 @@ export function reconstruction(renderer, camera, post, quad, screen) {
     u.lastFrame.value = history[1 - index].texture
     const target = history[index]
     index = 1 - index
-    screen.material = accumulate
+    screen.material = u.valid.value && !u.stillCam.value ? travel : accumulate
     renderer.setRenderTarget(target)
+    renderer.autoClear = false
     renderer.render(post, quad)
-    // Fast hardware GPU blit from the 8K temporal history directly to the display
-    // backbuffer, then force backbuffer alpha=1.0 via hardware colorMask fast-clear
-    // so the depth code stored in history.a never composites as transparency.
+    renderer.autoClear = true
+    // The backbuffer is opaque. Keep the depth code in the temporal
+    // targets and let the browser own the final alpha channel.
     const fbo = renderer.properties.get(target)?.__webglFramebuffer
     if (fbo && gl.blitFramebuffer) {
       const w = target.width,
@@ -314,12 +365,6 @@ export function reconstruction(renderer, camera, post, quad, screen) {
         renderer.domElement.width === w ? gl.NEAREST : gl.LINEAR,
       )
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
-      // Restore opaque alpha=1.0 without gl.getParameter() IPC GPU sync stalls
-      gl.colorMask(false, false, false, true)
-      gl.clearColor(0, 0, 0, 1)
-      gl.clear(gl.COLOR_BUFFER_BIT)
-      gl.colorMask(true, true, true, true)
-      renderer.state.buffers.color.reset()
       return
     }
     tex.value = target.texture

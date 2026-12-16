@@ -1,5 +1,6 @@
 {
   "url": "local",
+  "bundle": "main-3RZIRP4J.js",
   "viewport": {
     "width": 2560,
     "height": 1440
@@ -17,12 +18,12 @@
         "peak": 6
       },
       "sight": false,
-      "stamina": 9.299800000000005,
+      "stamina": 7.575699999999955,
       "parries": 0,
-      "age": 9.72,
-      "ms": 807,
+      "age": 9.7,
+      "ms": 827,
       "fighter": "Arjuna",
-      "hp": 82,
+      "hp": 71,
       "won": 3,
       "phase": "battle",
       "rescued": 0,
@@ -42,20 +43,20 @@
       "hd": 0,
       "objects": 27819,
       "loc": [
-        22.45,
+        22.5,
         3.44,
-        19.77
+        19.78
       ],
-      "tri": 2118169,
-      "calls": 30,
-      "fps": 264.3,
+      "tri": 3906416,
+      "calls": 50,
+      "fps": 234.6,
       "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
-      "frames": 1322,
-      "flushedFps": 255.7,
-      "medianMs": 3.2,
-      "p95Ms": 7.1,
-      "p99Ms": 10.2,
-      "worstMs": 19.5,
+      "frames": 1175,
+      "flushedFps": 226.6,
+      "medianMs": 4.2,
+      "p95Ms": 8,
+      "p99Ms": 10.6,
+      "worstMs": 13.6,
       "over50": 0
     },
     {
@@ -64,13 +65,13 @@
       "audio": {
         "state": "running",
         "decoded": 8,
-        "peak": 6
+        "peak": 17
       },
       "sight": false,
-      "stamina": 9.427900000000008,
+      "stamina": 5.880999999999972,
       "parries": 0,
-      "age": 8.4,
-      "ms": 807,
+      "age": 8.44,
+      "ms": 827,
       "fighter": "Arjuna",
       "hp": 93,
       "won": 3,
@@ -92,20 +93,20 @@
       "hd": 0,
       "objects": 28110,
       "loc": [
-        22.47,
+        22.53,
         3.44,
-        19.77
+        19.79
       ],
-      "tri": 1436625,
+      "tri": 1579942,
       "calls": 35,
-      "fps": 295,
+      "fps": 274.4,
       "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
-      "frames": 1475,
-      "flushedFps": 287.5,
-      "medianMs": 3,
-      "p95Ms": 5.9,
-      "p99Ms": 8,
-      "worstMs": 11.5,
+      "frames": 1372,
+      "flushedFps": 267.3,
+      "medianMs": 3.9,
+      "p95Ms": 6.7,
+      "p99Ms": 8.3,
+      "worstMs": 14,
       "over50": 0
     },
     {
@@ -114,13 +115,13 @@
       "audio": {
         "state": "running",
         "decoded": 8,
-        "peak": 7
+        "peak": 4
       },
       "sight": false,
-      "stamina": 9.15070000000002,
+      "stamina": 5.402200000000027,
       "parries": 0,
       "age": 8.38,
-      "ms": 807,
+      "ms": 827,
       "fighter": "Arjuna",
       "hp": 93,
       "won": 3,
@@ -142,20 +143,20 @@
       "hd": 0,
       "objects": 27086,
       "loc": [
-        22.41,
+        22.42,
         3.44,
         19.75
       ],
-      "tri": 1274438,
-      "calls": 36,
-      "fps": 312.5,
+      "tri": 2077800,
+      "calls": 61,
+      "fps": 304.5,
       "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
-      "frames": 1563,
-      "flushedFps": 305.3,
-      "medianMs": 2.9,
+      "frames": 1523,
+      "flushedFps": 297.4,
+      "medianMs": 3,
       "p95Ms": 5.6,
-      "p99Ms": 7.9,
-      "worstMs": 10.7,
+      "p99Ms": 7.8,
+      "worstMs": 17.3,
       "over50": 0
     }
   ]

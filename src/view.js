@@ -1,3 +1,4 @@
+import { contacts } from './contact.js'
 import { assetRequest } from './load.js'
 import * as T from 'three'
 import { v, max, min, clamp, ramp, sin, cos, exp, PI, tau, ground, hypot, abs } from './base.js'
@@ -80,8 +81,16 @@ function asset(kind, d) {
 }
 export function world(canvas) {
   const mobile = matchMedia('(pointer:coarse)').matches
+  const context = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: false,
+    powerPreference: 'high-performance',
+    preserveDrawingBuffer: false,
+  })
+  if (!context) throw Error('WebGL 2 is unavailable on this display.')
   const gl = new T.WebGLRenderer({
     canvas,
+    context,
     alpha: false,
     antialias: false,
     powerPreference: 'high-performance',
@@ -95,7 +104,10 @@ export function world(canvas) {
   const mapSide = mobile ? 1024 : 2048
   const depth = new T.DepthTexture(mapSide, mapSide, T.UnsignedIntType)
   const rt = new T.WebGLRenderTarget(mapSide, mapSide, { depthTexture: depth })
+  const contact = contacts()
   const state = {
+    soleMap: contact.map,
+    soleArea: contact.area,
     time: 0,
     act: 0,
     age: 0,
@@ -107,6 +119,8 @@ export function world(canvas) {
     shadowMap: depth,
     printMap: null,
     rigPoses: rigMap(),
+    previousPose: v(),
+    stridePose: new T.Vector2(),
     lightPass: 0,
   }
   const uniforms = Object.fromEntries(Object.entries(state).map(([k, value]) => [k, { value }]))
@@ -117,6 +131,9 @@ export function world(canvas) {
     terrainMap: 'diff',
     detailMap: 'nor_gl',
     skinMap: 'faces',
+    facePaint: 'face-paint.webp',
+    faceNormals: 'face-detail.webp',
+    patina: 'patina.webp',
     skyMap: 'sky',
     soilMap: 'sandfine',
     woodMap: 'timber-lite.webp',
@@ -178,6 +195,41 @@ export function world(canvas) {
   const color = new T.WebGLRenderTarget(2, 2, {
     depthTexture: new T.DepthTexture(2, 2, T.UnsignedIntType),
   })
+  const lens = new T.ShaderMaterial({
+    uniforms: {
+      frame: { value: color.texture },
+      zMap: { value: color.depthTexture },
+      pixel: { value: new T.Vector2() },
+    },
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: `varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader: `
+ varying vec2 st;
+ uniform sampler2D frame,zMap;
+ uniform vec2 pixel;
+ void main(){
+   vec3 c=texture2D(frame,st).rgb;
+   float z=texture2D(zMap,st).r;
+   float mask=smoothstep(.968,.984,z);
+   if(mask>.001){
+     vec3 light=c*c;
+     float w=1.;
+     vec2 disc=vec2(1.,0.);
+     for(int i=0;i<24;i++){
+       disc=mat2(-.73737,.67549,-.67549,-.73737)*disc;
+       vec2 pt=st+pixel*disc*sqrt(float(i)+.5)*mask;
+       float k=smoothstep(.963,.975,texture2D(zMap,pt).r);
+       vec3 b=texture2D(frame,pt).rgb;
+       light+=b*b*k;
+       w+=k;
+     }
+     c=mix(c,sqrt(light/w)*vec3(.873,.815,.766),mask);
+   }
+   float v=length((st-vec2(.66,.546))*vec2(1.35,1.));
+   gl_FragColor=vec4(c*(1.-.31*smoothstep(.29,.79,v)),1.);
+ }`,
+  })
   let temporal = false,
     resolution = 2176,
     cut = 0,
@@ -232,6 +284,8 @@ export function world(canvas) {
             : kind === 'horse'
               ? { ANIMAL: 1 }
               : {}
+    if (kind.startsWith('hero')) flags.PLAYER = 1
+    if (flags.PERSON && d === 0) flags.EXPRESSION = 1
     const type = Object.keys(flags).join(',')
     let mats = matrices.get(type)
     if (!mats) {
@@ -372,11 +426,15 @@ export function world(canvas) {
     }
     since = total = 0
   }
-  function draw(t, age) {
+  function draw(t, age, portrait = false) {
     if (!world) return
     gl.info.reset()
     uniforms.time.value = t
     uniforms.age.value = age
+    const pp = world.player?.previousPose
+    uniforms.stridePose.value.set(pp?.stride ?? 0, pp?.gait ?? 0)
+    if (pp) uniforms.previousPose.value.set(pp.mode, pp.progress, pp.weight)
+    else uniforms.previousPose.value.set(0, 0, 0)
     let moon = ramp(3, 38, age)
     uniforms.moon.value = moon
     const sun = uniforms.sun.value
@@ -388,6 +446,7 @@ export function world(canvas) {
       b.attr.array.set(e.data, 12 * i)
       b.attr.needsUpdate = true
     }
+    if (!portrait) contact.update(t, cam.position, moving, dirty)
     if ((dirty || t - lastShadow > 0.12) && cam.position.y < 37) {
       lastShadow = t
       let p = cam.position.clone().addScaledVector(dir, 7.41)
@@ -416,7 +475,19 @@ export function world(canvas) {
     }
     sparks.draw(world, cam.position, t, raw.y)
     dirty = false
+    if (portrait) {
+      color.setSize(w, h)
+      gl.setRenderTarget(color)
+      gl.render(scene, cam)
+      gl.setRenderTarget(null)
+      lens.uniforms.pixel.value.set((0.0021 * h) / w, 0.0021)
+      screen.material = lens
+      gl.render(post, quad)
+      resolve.reset()
+      return
+    }
     if (temporal) {
+      if (color.width !== raw.x || color.height !== raw.y) color.setSize(raw.x, raw.y)
       resolve.begin(color, display, raw, cut)
       gl.setRenderTarget(color)
       gl.render(scene, cam)

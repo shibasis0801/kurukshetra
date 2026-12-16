@@ -21,6 +21,7 @@ export function sound() {
     generation = 0,
     noise,
     analyser,
+    tap,
     decoded = 0
   async function start() {
     if (ctx) {
@@ -133,7 +134,8 @@ export function sound() {
     }
   }
   function effect(k) {
-    if (k === 'strike' || k === 'swing' || k === 'dodge') impulse(1400, 0.29, 0.334, true)
+    if (k === 'swing' || k === 'dodge') impulse(k === 'swing' ? 1150 : 831, 0.224, 0.222, true)
+    if (k === 'strike') impulse(88, 0.218, 0.125)
     if (k === 'hurt' || k === 'hit' || k === 'block') {
       impulse(k === 'block' ? 366 : 159, 0.46, 0.187)
       impulse(2182, 0.59, 0.187, true)
@@ -165,6 +167,13 @@ export function sound() {
     start,
     stage,
     effect,
+    tap() {
+      if (!tap) {
+        tap = ctx.createMediaStreamDestination()
+        master.connect(tap)
+      }
+      return tap.stream
+    },
     report() {
       if (!analyser) return null
       let wave = new Uint8Array(256)
