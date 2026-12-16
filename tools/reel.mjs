@@ -5,7 +5,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // Normal game input in a fresh browser context. The recorder sees only the
 // WebGL canvas and game mix. No desktop, microphone or other audio is read.
-export async function film(page, shot, report) {
+export async function film(page, shot, report, folder) {
   const parts = []
   for (let role = 0; role < 4; role++) {
     if (role) {
@@ -70,7 +70,7 @@ export async function film(page, shot, report) {
     await page.keyboard.down('f')
     await wait(1333)
     await page.keyboard.up('f')
-    const path = 'review/film-' + role + '.webm'
+    const path = folder + '/film-' + role + '.webm'
     const bytes = Buffer.from(await page.evaluate(() => window.stopFilm()), 'base64')
     await writeFile(path, bytes)
     const r0 = await report()
@@ -82,7 +82,7 @@ export async function film(page, shot, report) {
     assert.equal(r.state, 'play')
     console.log('Recorded', r.fighter, r.render, r.audio?.decoded, bytes.length)
   }
-  await writeFile('review/clips.txt', parts.join('\n') + '\n')
+  await writeFile(folder + '/clips.txt', parts.join('\n') + '\n')
   const result = spawnSync(
     'ffmpeg',
     [
@@ -96,7 +96,7 @@ export async function film(page, shot, report) {
       '-safe',
       '0',
       '-i',
-      'review/clips.txt',
+      folder + '/clips.txt',
       '-vf',
       'fps=30,format=yuv420p',
       '-c:v',
@@ -111,7 +111,7 @@ export async function film(page, shot, report) {
       'aac',
       '-movflags',
       '+faststart',
-      'review/Kurukshetra.mp4',
+      folder + '/Kurukshetra.mp4',
     ],
     { stdio: 'inherit' },
   )

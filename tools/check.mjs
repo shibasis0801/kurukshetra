@@ -145,7 +145,8 @@ try {
   }
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 })
   const shot = async (name) => {
-    if (!bench) await shots.image(name, await page.screenshot({ type: 'jpeg', quality: 95 }))
+    if (bench) return
+    await shots.image(name, await page.screenshot({ type: 'jpeg', quality: 95 }))
   }
   await page.waitForFunction(() => window.game?.ready || window.startFailed, null, { timeout: 55000 })
   console.log('ready', await page.evaluate(() => window.game?.report?.() || window.startFailed))
@@ -167,7 +168,7 @@ try {
   await shot('title')
   if (args.includes('reel')) {
     const { film } = await import('./reel.mjs')
-    await film(page, shot, report)
+    await film(page, shot, report, shots.folder)
   } else if (!args.includes('short') && !errors.length) {
     await page.locator('#enter').click()
     await delay(477)
@@ -187,7 +188,8 @@ try {
     assert.equal((await report()).state, 'play')
     if (quality === 'ultra') await page.waitForFunction(() => window.game.report().hd === 4)
     const measured = []
-    const initialShaders = (await report()).diagnostics.shaders
+    const initialShaders = (await report()).diagnostics.prewarmed
+    assert.equal((await report()).diagnostics.shaders, initialShaders, 'Shader compiled after warm-up')
     assert.ok((await report()).size[0] <= 3840)
     if (!bench) {
       await page.waitForFunction(() => window.game.report().audio?.decoded === 16)
@@ -242,6 +244,7 @@ try {
       assert.equal((await report()).sight, true)
       await shot('aerial')
       await page.keyboard.press('g')
+      await delay(290)
       if (args.includes('photo')) {
         await page.waitForFunction(() => window.game.report().hd >= 2)
         const download = page.waitForEvent('download', { timeout: 30000 })
@@ -284,7 +287,47 @@ try {
         }
         const result = await page.evaluate(
           async ({ duration, sweep }) => {
-            if (sweep) window.game.orbit(true)
+            // Sustain real combat with legal defensive inputs in long sweeps.
+            // The view rotates independently. No health or AI overrides.
+            const defend = (b, input) => {
+              const h = b.hero
+              input.side = input.forward = 0
+              input.block = input.sprint = false
+              let guard = null,
+                incoming = 0
+              for (const e of b.threats)
+                if (!e.hidden && !e.down && !e.archer && e.wind > 0) {
+                  if (!guard || guard.wind > e.wind) guard = e
+                  if (e.wind < 0.17) incoming++
+                }
+              if (guard && guard.wind < 0.37) {
+                const yaw = Math.atan2(h.x - guard.x, h.z - guard.z)
+                if (guard.wind < 0.145) {
+                  input.block = true
+                  input.side = guard.side
+                }
+                if (incoming > 1) b.action('dodge', yaw)
+                return yaw
+              }
+              if (b.world.arrows.some((a) => a.hostile && !a.stuck && a.duration - a.age < 0.14))
+                b.action('dodge', 0)
+              const enemy = b.nextEnemy()
+              if (!enemy) return 0
+              if (!b.special && h.hp < b.stats.life - 18) b.action('call', 0)
+              const d = Math.hypot(h.x - enemy.x, h.z - enemy.z)
+              input.forward = d > 3 ? 1 : d < 1.6 ? -0.7 : 0
+              input.side = Math.sin(b.age * 0.92) * 0.7
+              if (
+                d < 6 &&
+                h.stamina > 41 &&
+                (!guard || guard.wind > 0.63) &&
+                Math.sin(b.age * 2.4) > 0.81 &&
+                b.won < b.c.goal - 3
+              )
+                b.action('strike', 0)
+              return Math.atan2(h.x - enemy.x, h.z - enemy.z)
+            }
+            if (sweep) window.game.orbit(true, duration > 5000 ? defend : undefined)
             const long = []
             const obs = new PerformanceObserver((l) => {
               for (const e of l.getEntries())
@@ -296,7 +339,9 @@ try {
             const pixel = new Uint8Array(4)
             // Bound GPU queue skew at both ends of the moving interval.
             const drain = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+            const before = performance.now()
             drain()
+            const leadingDrain = +(performance.now() - before).toFixed(1)
             let frames = [],
               previous = performance.now(),
               start = previous
@@ -309,7 +354,9 @@ try {
                 else done()
               }),
             )
+            const end = performance.now()
             drain()
+            const trailingDrain = +(performance.now() - end).toFixed(1)
             const flushedFps = +((1000 * frames.length) / (performance.now() - start)).toFixed(1)
             obs.disconnect()
             if (sweep) window.game.orbit(false)
@@ -319,6 +366,8 @@ try {
             return {
               frames: frames.length,
               flushedFps,
+              leadingDrain,
+              trailingDrain,
               fps: +((1000 * frames.length) / frames.reduce((a, b) => a + b, 0)).toFixed(1),
               medianMs: pct(0.5),
               p95Ms: pct(0.95),
@@ -335,18 +384,19 @@ try {
         if (profile) {
           const info = await profile.send('Profiler.stop')
           await writeFile('review/cpu.json', JSON.stringify(info.profile))
-          await profile.detach()
+          if (only || i === 2) await profile.detach()
         }
         await page.keyboard.up('f')
         await page.keyboard.up('d')
         const r = await report()
         const gates = {
-          playable: r.state === 'play' && r.scene === i,
+          playable:
+            r.state === 'play' && r.scene === i && r.hp > 0 && r.age > initial.age + duration / 1800,
           tail: result.p99Ms <= (quality === 'fast' ? 8.33 : 16.67),
           jitter: result.p95Ms <= 1.35 * result.medianMs,
           noStall: !result.over33,
           noNewShaders: r.diagnostics.shaders === initialShaders,
-          textureBudget: r.diagnostics.materialMiB < 400,
+          textureBudget: r.diagnostics.estimatedTextureMiB < 400,
         }
         measured.push({ ...r, ...result, gates })
         console.log('measured', JSON.stringify(measured.at(-1)))

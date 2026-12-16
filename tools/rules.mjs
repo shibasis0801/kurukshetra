@@ -15,6 +15,9 @@ assert.equal(
 )
 for (const act of [1, 2]) {
   const w = field(act)
+  assert.equal(w.fires.length, 72)
+  assert.ok(new Set(w.fires.map((e) => e.x.toFixed(1))).size > 56)
+  assert.ok(w.fires.some((e) => Math.hypot(e.x, e.z) < 5))
   assert.equal(
     w.divisions.reduce((n, d) => n + d.animals.reduce((a, b) => a + b), 0),
     504,

@@ -23,7 +23,8 @@ export async function capture(entry, mode) {
       for (let j = 0; j < rgb.length; j += 3)
         if (Math.min(rgb[j], rgb[j + 1], rgb[j + 2]) >= 250) clipped++
       clipped /= width * height
-      if (clipped > 0.02) throw Error('Clipped highlights ' + name + ' ' + clipped)
+      console.log(name, 'clipped white', (clipped * 100).toFixed(4) + '%')
+      if (clipped >= 0.02) throw Error('Clipped highlights ' + name + ' ' + clipped)
     }
     const file = name + '.jpg'
     await writeFile(folder + '/' + file, data)

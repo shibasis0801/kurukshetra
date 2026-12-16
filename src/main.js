@@ -548,12 +548,15 @@ async function start() {
           : `${key('sight')} Sight   ·   ${key('focus')} Standard   ·   ${key('photo')} Photo   ·   Esc  Pause`,
     )
   }
-  let orbitStart = 0
+  let orbitStart = 0,
+    reviewInput
   function frame(dt) {
     const input = io.sample(dt)
     if (!playing()) return
     const hero = run.hero
-    if ((input.strike || input.heavy) && !sky) run.action(input.heavy ? 'heavy' : 'strike', yaw)
+    const heading = reviewInput ? reviewInput(run, input, dt) : yaw
+    if (!reviewInput && (input.strike || input.heavy) && !sky)
+      run.action(input.heavy ? 'heavy' : 'strike', yaw)
     if (sky) {
       const speed = (input.sprint ? 72 : 35) * dt
       eye.x = clamp(eye.x + speed * (input.side * cos(yaw) - input.forward * sin(yaw)), -170, 170)
@@ -564,7 +567,7 @@ async function start() {
       cam.position.set(eye.x + r * sin(yaw), eye.y + ground(eye.x, eye.z), eye.z + r * cos(yaw))
       cam.rotation.set(-tilt, yaw, 0, 'YXZ')
     } else {
-      run.update(dt, input, yaw, false)
+      run.update(dt, input, heading, false)
       if (run.lock) {
         const diff = atan2(hero.x - run.lock.x, hero.z - run.lock.z)
         yaw += angle(yaw, diff) * (1 - Math.exp(-dt * 8.9))
@@ -725,7 +728,8 @@ async function start() {
   })
   // Local review only. Capture this canvas and its own sound graph.
   if (location.hostname === '127.0.0.1') {
-    game.orbit = (on) => {
+    game.orbit = (on, driver) => {
+      reviewInput = on ? driver : null
       orbitStart = on ? performance.now() : 0
     }
     game.recordStream = () => {
