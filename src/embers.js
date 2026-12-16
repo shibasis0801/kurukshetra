@@ -68,7 +68,7 @@ export function embers(scene) {
   }
   function draw(world, eye, time, height) {
     if (last !== world) {
-      fires = world.entries.filter((e) => e.kind === 'pyre')
+      fires = world.fires
       last = world
     }
     offset = 0

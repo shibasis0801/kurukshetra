@@ -6,6 +6,8 @@ let rgbFormat
 export function hdrRGB(renderer) {
   if (rgbFormat) return rgbFormat
   let ok = renderer.extensions.has('EXT_color_buffer_float')
+  if (!ok && !renderer.extensions.has('EXT_color_buffer_half_float'))
+    return (rgbFormat = { format: T.RGBAFormat, type: T.UnsignedByteType })
   if (ok) {
     const gl = renderer.getContext(),
       tex = gl.createTexture(),

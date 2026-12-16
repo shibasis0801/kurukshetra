@@ -34,6 +34,7 @@ export function sound() {
     decoded = 0,
     spatial = 0
   let prev = -5,
+    nextFire = 0,
     nextBreath = 0,
     nextAnimal = 0,
     nearby = [],
@@ -150,7 +151,8 @@ export function sound() {
       playing.delete(src)
     }
     const when = at ?? ctx.currentTime + delay
-    if (slot < 0) src.start(when)
+    if (slot < 0 && options.length) src.start(when, 0, options.length)
+    else if (slot < 0) src.start(when)
     else src.start(when, slot * 2, Math.min(1.95, length))
   }
   function signal(name, delay = 0, gain = 1) {
@@ -171,7 +173,7 @@ export function sound() {
     sequence.length = 0
     started = ctx.currentTime
     prev = -1
-    nextBreath = 0
+    spatial = nextFire = nextBreath = 0
     nextAnimal = 0
     scoreAt = -1
     for (const key of ['music', 'crowd', 'pulse']) bus[key].gain.cancelScheduledValues(started)
@@ -211,7 +213,7 @@ export function sound() {
         rate: a === 1 ? 0.89 : 0.674,
         pan: 0.49,
       })
-      play('fire', a === 1 ? 0.327 : 0.255, 'field', { loop: true, rate: 0.869, pan: -0.445 })
+      play('fire', a === 1 ? 0.135 : 0.102, 'field', { loop: true, rate: 0.869, pan: -0.445 })
     }
   }
   function effect(k, p, role = 0) {
@@ -272,6 +274,19 @@ export function sound() {
     target('music', opening ? 0.17 : truce ? 0.32 : 0.64 + threat * 0.17)
     target('pulse', truce || opening ? 0 : threat * (0.32 + 0.005 * game.morale), 0.32)
     if (sky) return
+    if (phase > 0 && now > nextFire) {
+      let nearest,
+        dist = 25
+      for (const e of game.world.fires) {
+        const d = Math.hypot(e.x - position.x, e.z - position.z)
+        if (d < dist) {
+          dist = d
+          nearest = e
+        }
+      }
+      if (nearest) play('fire', 0.34, 'field', { point: nearest, length: 2.16, rate: 0.898 })
+      nextFire = now + (nearest ? 2.36 : 0.65)
+    }
     if (phase === 1 && now > nextBreath) {
       const e = game.reach()
       if (e && Math.hypot(e.x - position.x, e.z - position.z) < 25) fx(7, 0.24, 0.89, e, 'voice')

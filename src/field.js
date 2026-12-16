@@ -360,8 +360,16 @@ export function field(act, veil = false) {
       )
       if (i % 2) put(i % 3 ? 'kit' : 'disc', x + 0.744, z - 0.43, rolls() * tau)
     }
+    // Keep the foreground light and the camp identities in place across acts.
+    // Use a separate stream so changing the fire layout cannot reshuffle the cast.
+    const kindle = rng(34139)
     for (let i = -4; i <= 4; i++)
-      for (let j = -4; j <= 3; j++) put('pyre', 37 * i - 3.74, 43 * j - 2.5, 0.27, first ? 0 : 1)
+      for (let j = -4; j <= 3; j++) {
+        const near = i === 0 && j === 0
+        const x = 37 * i - 3.74 + (near ? 0 : 28 * (kindle() - 0.5) + 6 * sin(j * 2.4))
+        const z = 43 * j - 2.5 + (near ? 0 : 32 * (kindle() - 0.5) + 7 * sin(i * 0.86))
+        put('pyre', x, z, near ? 0.27 : kindle() * PI, first ? 0 : 1)
+      }
     put('horse', 3.9, -4.62, 0.591, 1, 0xbc9e7b, 1.57, late ? 0 : 2)
     put('horse', -2.9, -10.62, 0.31, 1, 0x967248, -1.57)
     if (late) {
@@ -384,5 +392,5 @@ export function field(act, veil = false) {
         )
     }
   }
-  return { act, entries, divisions, marks, solid }
+  return { act, entries, divisions, marks, solid, fires: entries.filter((e) => e.kind === 'pyre') }
 }

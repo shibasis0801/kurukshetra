@@ -1,7 +1,7 @@
 import { actionPose, samplesPerPose } from './choreography.js'
 import { clips, actionStart } from './rig.js'
 export const shared = `
-uniform float advance,pressure;uniform float time,age,act,night,mourning,lightPass,moon;
+uniform vec4 hearths[2];uniform float advance,pressure;uniform float time,age,act,night,mourning,lightPass,moon;
 uniform vec3 sun;
 uniform sampler2D detailMap,skinMap,skyMap,terrainMap,soilMap,printMap;
 uniform sampler2D leaves,barkNormal,woodMap,linenMap,goodsMap,goodsNormal;
@@ -115,7 +115,7 @@ void main(){
   p.x-=uv.x*.23*(.86+.68*cos(wave*.59));
   n.x+=uv.x*1.63*cos(wave);n.y+=uv.x*.43*cos(wave*1.6);
  }
- if(material==10.&&p.y>1.385&&p.y<1.65&&p.z>-.04){
+ if(abs(material-10.)<.1&&p.y>1.385&&p.y<1.65&&p.z>-.04){
    float loose=(1.-smoothstep(1.392,1.629,p.y))*alive;
    p.x+=loose*.014*sin(phase*3.57+uv.y*3.+p.z*23.);
    p.z+=loose*(.014*sin(phase*4.63+uv.x*.61)+.068*float(k>=28.));
@@ -323,6 +323,16 @@ void main(){
  vec3 n=normalize(N),albedo=base;
  if(!gl_FrontFacing)n=-n;
  float metal=0.,ao=1.,wet=0.,fire=0.;
+ #ifdef PERSON
+ if(material>10.04&&material<10.08&&dist<3.){
+  float lock=st.x*17.+sin(st.y*5.+seed*8.)*.29;
+  float fibre=hash(vec2(floor(lock),seed));
+  float margin=abs(2.*st.x-1.);
+  float edge=smoothstep(.58,1.,margin)*.65+smoothstep(.62,1.,st.y)*.69;
+  if(fibre<edge*(1.-smoothstep(2.3,3.,dist)))discard;
+  albedo*=.71+.52*fibre;
+ }
+ #endif
  #ifdef SOIL
  vec2 p=place.xz;
  float bands=noise(p*.056)*.65+noise(p*.244)*.24+noise(p*.737)*.11;
@@ -542,7 +552,7 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
     vec3 H=normalize(key+V);
     vec3 strand=normalize(vec3(.014,1.,.08)-n*dot(n,vec3(.014,1.,.08)));
     float h=dot(H,strand);
-    c+=(vec3(.122,.079,.044)*exp(-32.*(h+.09)*(h+.09))+vec3(.2,.179,.146)*exp(-115.*(h-.13)*(h-.13)))*sat(dot(n,H))*attenuation;
+    c+=(vec3(.122,.079,.044)*exp(-32.*(h+.09)*(h+.09))+vec3(.2,.179,.146)*exp(-115.*(h-.13)*(h-.13)))*sat(dot(n,H))*attenuation*.39;
  }else if(abs(material-8.)<.1)c+=albedo*.368*attenuation;
  else c+=albedo*lightWrap*closeup*.26;
  c+=wet*vec3(1.,.967,.873)*attenuation;
@@ -569,9 +579,12 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
   #endif
  }
  if(act>.5){
-  vec2 f=mod(place.xz+vec2(22.24,24.),vec2(37.,43.))-vec2(18.5,21.5);
-  vec3 dr=vec3(f.x,place.y-.981,f.y);
-  c+=albedo*vec3(1.6,.645,.159)*(.9+.10*sin(time*14.+origin.x))*(.514+.486*max(dot(n,-normalize(dr)),0.))*(night+.12)/(1.+dot(dr,dr)*.212);
+  for(int j=0;j<2;j++){
+   vec3 dr=place-hearths[j].xyz;
+   float r2=dot(dr,dr);
+   float falloff=hearths[j].w/(1.+r2*.212);
+   c+=albedo*vec3(2.12,.845,.235)*(.9+.1*sin(time*14.+hearths[j].x))*(.514+.486*max(dot(n,-dr)*inversesqrt(.003+r2),0.))*(night+.21)*falloff;
+  }
  }
  c=mix(c,vec3(7.,1.2+1.39*noise(place.xz*2.+time),.094),fire);
  float fog=1.-exp(-max(dist-3.8,0.)*mix(.0073,.0141,night)*mix(1.,.316,smoothstep(4.,113.,cameraPosition.y)));

@@ -122,6 +122,7 @@ export function world(canvas) {
   }
   const contact = contacts()
   const state = {
+    hearths: [new T.Vector4(), new T.Vector4()],
     soleMap: contact.map,
     soleArea: contact.area,
     time: 0,
@@ -187,7 +188,7 @@ export function world(canvas) {
     raw = new T.Vector2()
   const resolve = reconstruction(gl, cam, post, quad, screen, state.priorVP)
   const film = finish(gl, post, quad, screen)
-  const fmt = gl.extensions.has('EXT_color_buffer_float') ? hdrRGB(gl) : {}
+  const fmt = hdrRGB(gl)
   const smooth = new T.WebGLRenderTarget(2, 2, {
     ...fmt,
     samples: Math.min(4, gl.capabilities.maxSamples),
@@ -473,7 +474,7 @@ export function world(canvas) {
       let c = cellPool.get(key)
       if (!c) {
         const b = instance(get(k, 0), 16)
-        c = { b, k, reset: true }
+        c = { b, k, reset: true, bounds: new T.Box3() }
         cellPool.set(key, c)
       }
       const b = c.b
@@ -498,6 +499,9 @@ export function world(canvas) {
       c.z = (c.near + c.far) * 0.5
       c.y = ground(c.x, c.z)
       c.radius = Math.hypot(c.right - c.left, c.far - c.near) * 0.5 + 3
+      const margin = c.k === 'tree' ? 11 : c.k === 'horse' || c.k === 'elephant' ? 6 : 4
+      c.bounds.min.set(c.left - margin, -4, c.near - margin)
+      c.bounds.max.set(c.right + margin, c.k === 'tree' ? 26 : 15, c.far + margin)
       c.b.attr.needsUpdate = true
     }
     entryCount = world.entries.length
@@ -507,6 +511,9 @@ export function world(canvas) {
     broadDirty = true
   }
   const pairPool = []
+  const frustum = new T.Frustum(),
+    clip = new T.Matrix4(),
+    bodyBounds = new T.Sphere(v(), 2.7)
   function batch(t) {
     drawFrame++
     cam.updateMatrixWorld()
@@ -516,7 +523,7 @@ export function world(canvas) {
     const eye = cam.position,
       hi = eye.y > 35,
       far = hi ? 405 : world.act === 1 ? 211 : 349
-    const limit = Math.cos(Math.atan(Math.tan((cam.fov * PI) / 360) * Math.hypot(cam.aspect, 1)) + 0.18)
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
     const lod = quality === 'fast' ? 0.68 : quality === 'photo' ? 1.24 : mobile ? 0.75 : 1
     moving.length = 0
     for (const c of cells) {
@@ -526,7 +533,7 @@ export function world(canvas) {
         z = c.z - eye.z,
         d = Math.sqrt(x * x + y * y + z * z)
       b.visible = b.m.visible = false
-      if (d > far + r || (d > 32 + r && dir.x * x + dir.y * y + dir.z * z + r < limit * d)) continue
+      if (d > far + r || !frustum.intersectsBox(c.bounds)) continue
       const dd = Math.max(d - r * 0.19, d * 0.7) / lod
       const model = level(k, dd, false)
       if (!model) continue
@@ -542,8 +549,13 @@ export function world(canvas) {
         y = e.y - eye.y,
         z = e.z - eye.z,
         d = Math.sqrt(x * x + y * y + z * z)
-      if (d > far || (d > 32 && dir.x * x + dir.y * y + dir.z * z + 4 < limit * d)) continue
-      const b = actorBatch(level(e.kind, d / lod, true))
+      if (d > far) continue
+      // Keep shadow casters just outside the view, but never submit an invisible
+      // face or high-resolution outfit to either the color or velocity pass.
+      bodyBounds.center.set(e.x, e.y + 0.96, e.z)
+      const inFrame = frustum.intersectsSphere(bodyBounds)
+      if (!inFrame && d > 28) continue
+      const b = actorBatch(inFrame ? level(e.kind, d / lod, true) : get('guard', 1))
       capacity(b, b.n + 1)
       const i = b.n++,
         j = i * stride,
@@ -623,7 +635,26 @@ export function world(canvas) {
       gl.setRenderTarget(null)
     }
     warmTarget.dispose()
+    // Portrait and temporal passes have their own programs. Exercise both before
+    // enabling the title controls, even on a non-temporal initial preset.
+    screen.material = lens
+    gl.setRenderTarget(framed)
+    gl.render(post, quad)
+    if (fmt.type !== T.UnsignedByteType) {
+      const probe = new T.Vector2(2, 2)
+      gl.initRenderTarget(velocity)
+      resolve.begin(color, probe, probe, cut, velocity)
+      resolve.resolve()
+      gl.setRenderTarget(null)
+      resolve.reset()
+    }
     film(color.texture, 2, 2, 0)
+    // compileAsync links programs. First-use reflection still asks the driver for a
+    // compile log, which can synchronously drain an entire queued frame on Metal.
+    for (const program of gl.info.programs) {
+      program.getUniforms()
+      program.getAttributes()
+    }
     prewarmed = gl.info.programs.length
   }
   let broadDirty = true
@@ -729,7 +760,8 @@ export function world(canvas) {
     cam.aspect = w / h
     cam.updateProjectionMatrix()
     dirty = true
-    temporal = q !== 'photo' && q !== 'fast' && (!mobile || q === 'balanced')
+    temporal =
+      fmt.type !== T.UnsignedByteType && q !== 'photo' && q !== 'fast' && (!mobile || q === 'balanced')
     if (q === 'ultra') resolution = min(3328, w)
     else resolution = min(mobile ? 1272 : 2176, w)
     if (temporal) {
@@ -747,6 +779,23 @@ export function world(canvas) {
     gl.info.reset()
     uniforms.time.value = t
     uniforms.age.value = age
+    if (world.act) {
+      const [a, b] = state.hearths
+      let first = 1024,
+        second = 1024
+      a.w = b.w = 0
+      for (const e of world.fires) {
+        const d = (cam.position.x - e.x) ** 2 + (cam.position.z - e.z) ** 2
+        if (d >= second) continue
+        const p = d < first ? a : b
+        if (p === a) {
+          second = first
+          b.copy(a)
+          first = d
+        } else second = d
+        p.set(e.x, e.y + 0.97, e.z, 1 - ramp(16, 32, Math.sqrt(d)))
+      }
+    }
     const pp = world.player?.previousPose
     uniforms.stridePose.value.set(pp?.stride ?? 0, pp?.gait ?? 0)
     if (pp) uniforms.previousPose.value.set(pp.mode, pp.progress, pp.weight)
@@ -832,12 +881,33 @@ export function world(canvas) {
     scene,
     photograph,
     stats() {
+      // Account for resident game textures and render attachments including
+      // both multisample storage and its resolve. Driver allocations, geometry
+      // buffers and browser compositing sit outside this estimate.
+      const sizes = surfaceStats()
+      const rgbBytes = fmt.type === T.HalfFloatType ? 8 : 4
+      const pixels = raw.x * raw.y
+      const persistent =
+        (mapSide ** 2 + broad.width ** 2) * 8 +
+        state.soleMap.image.data.byteLength +
+        state.rigPoses.image.data.byteLength +
+        ((uniforms.printMap.value?.image.data.byteLength || 0) * 4) / 3
+      const targets = temporal
+        ? display.x * display.y * 16 + pixels * (rgbBytes + 4) + velocity.width * velocity.height * 12
+        : pixels * (smooth.samples + 1) * (rgbBytes + 4)
+      const bloom = ((temporal ? display.x * display.y : pixels) * rgbBytes) / 6
       return {
-        ...surfaceStats(),
+        ...sizes,
+        estimatedTextureMiB: +(sizes.materialMiB + (persistent + targets + bloom) / 1048576).toFixed(2),
         cells: cells.length,
         shaders: gl.info.programs.length,
         prewarmed,
-        hdr: fmt.type === T.UnsignedInt101111Type ? 'R11G11B10F' : fmt.type ? 'RGBA16F' : 'RGBA8',
+        hdr:
+          fmt.type === T.UnsignedInt101111Type
+            ? 'R11G11B10F'
+            : fmt.type === T.HalfFloatType
+              ? 'RGBA16F'
+              : 'RGBA8',
         msaa: temporal ? 0 : smooth.samples,
         motion: temporal ? state.motionSize.toArray() : null,
         geometries: geometries.size,

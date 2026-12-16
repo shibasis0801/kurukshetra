@@ -92,7 +92,19 @@ export function portrait(f, kind, role, bodyCount) {
   if (woman || elder || role === 1) f.oval(0, 1.656, 0.088, 0.073, 0.075, 0.067, hair, 10)
   // Layered wavy locks. Every ribbon has a rounded cross-section and tapers
   // independently, so the hairline continues into the silhouette.
-  const locks = hero ? 88 : 14
+  if (hero)
+    f.sheet(
+      44,
+      8,
+      (u, t) => {
+        const a = (u - 0.5) * 4.32
+        const r = 0.08 + 0.004 * sin(t * PI)
+        return [r * sin(a), 1.664 - 0.135 * t + 0.049 * t * (1 - cos(a)), 0.095 * cos(a) + 0.017 * t]
+      },
+      hair,
+      10,
+    )
+  const locks = hero ? 49 : 14
   for (let i = 0; i < locks; i++) {
     let a = ((i + 0.5) / locks - 0.5) * 3.76,
       phi = rand() * tau
@@ -105,12 +117,12 @@ export function portrait(f, kind, role, bodyCount) {
       hero ? 6 : 3,
       hero ? 17 : 5,
       (u, t) => {
-        const w = (hero ? 0.019 : 0.03) * (1 - t ** 4)
+        const w = (hero ? 0.026 : 0.03) * (1 - t ** 4)
         const wave = 0.004 * sin(14 * t + phi) * t
         const r = 0.075 + 0.022 * t + 0.004 * cos(6 * t + phi) + 0.005 * sin(u * PI) + wave
         return [
           r * sin(a) + (u - 0.5) * w * cos(a) + 0.013 * sin(7 * t + phi) * t * t,
-          1.711 - len * t + 0.009 * sin(a * 6 + t * 2),
+          (role === 1 ? 1.651 : 1.677) - len * t + 0.009 * sin(a * 6 + t * 2),
           -0.013 +
             (0.092 + 0.042 * t * t + 0.009 * sin(u * PI) + wave) * cos(a) -
             (u - 0.5) * w * sin(a) +
@@ -118,7 +130,7 @@ export function portrait(f, kind, role, bodyCount) {
         ]
       },
       shade,
-      10,
+      hero ? 10.0625 : 10,
     )
   }
   if (woman) return
@@ -147,7 +159,7 @@ export function portrait(f, kind, role, bodyCount) {
       3,
       hero ? 5 : 3,
       (u, t) => {
-        const s = (u - 0.5) * w * (1 - 0.97 * t) * (0.27 + 0.73 * ramp(0, 0.31, t))
+        const s = (u - 0.5) * w * (1 - (lip ? 0.77 : 0.43) * t) * (0.66 + 0.34 * ramp(0, 0.23, t))
         return [
           x + s + dx * t + 0.0011 * sin(x * 870 + 8 * t) * t,
           y + 0.002 - length * t + (lip ? 0.003 * t * t : 0),
@@ -160,11 +172,11 @@ export function portrait(f, kind, role, bodyCount) {
         ]
       },
       col,
-      10,
+      hero ? 10.0625 : 10,
     )
   }
   if (beard) {
-    for (let i = 0; i < (hero ? 735 : 65); i++) {
+    for (let i = 0; i < (hero ? 252 : 65); i++) {
       const x = (rand() - 0.5) * (role === 1 ? 0.148 : 0.135),
         q = abs(x) / 0.073
       const y = 1.492 + 0.039 * q * q + rand() * (0.03 + 0.024 * q)
@@ -172,9 +184,9 @@ export function portrait(f, kind, role, bodyCount) {
       tuft(
         x,
         y,
-        (0.024 + rand() * 0.018) * (role === 1 ? 1.2 : 0.84),
+        (0.022 + rand() * 0.011) * (role === 1 ? 1.2 : 0.84),
         -x * 0.17 + 0.003 * sin(i),
-        0.0035 + rand() * 0.0041,
+        0.01 + rand() * 0.005,
         aged && rand() > 0.58 ? 0x655244 : hair,
         false,
       )
