@@ -9,7 +9,7 @@ import { reconstruction } from './reconstruct.js'
 import { embers } from './embers.js'
 import { rigMap } from './rig.js'
 import { human } from './people.js'
-import { mount, vehicle, stuff, standard } from './models.js'
+import { recumbent, mount, vehicle, stuff, standard } from './models.js'
 import { field, units } from './field.js'
 import { vertex, terrainVertex, motionFragment, frag, skyFrag, skyVertex } from './light.js'
 
@@ -72,6 +72,7 @@ function footprints(list) {
 }
 const person = new Set([...units, 'hero0', 'hero1', 'hero2', 'hero3'])
 function asset(kind, d) {
+  if (kind.startsWith('rest-')) return recumbent(kind === 'rest-elephant', d)
   if (goods.has(kind)) return baked(kind, d)
   if (kind === 'far') return baked('guard', 2)
   if (person.has(kind) && d > 0) return baked(kind, d - 1)
@@ -289,6 +290,8 @@ export function world(canvas) {
     'far',
     'horse',
     'elephant',
+    'rest-elephant',
+    'rest-horse',
     'tree',
     'standard',
     'wagon',
@@ -418,13 +421,14 @@ export function world(canvas) {
     if (person.has(k))
       return dd > 45
         ? get('far', 2)
-        : dd > 18
+        : dd > (actor ? 25 : 18)
           ? get('guard', 2)
           : get(k, dd > (actor ? 4.2 : 5.74) ? 1 : 0, dd < 3.1)
     if (goods.has(k)) return dd > 39 ? null : get(k, dd > 4.8 ? 1 : 0)
     if (k === 'tree') return get(k, dd < 29 ? 0 : dd < 79 ? 1 : 2)
     if (k === 'tuft' || k === 'rock') return dd > 54 ? null : get(k, dd > 11 ? 1 : 0)
-    if (k === 'horse' || k === 'elephant') return get(k, dd < 15 ? 0 : dd < 46 ? 1 : 2)
+    if (k === 'horse' || k === 'elephant' || k.startsWith('rest-'))
+      return get(k, dd < 15 ? 0 : dd < 46 ? 1 : 2)
     if (k === 'standard') return get(k, dd < 21 ? 0 : dd < 72 ? 1 : 2)
     if (k === 'wheel' || k === 'wagon' || k === 'ruin') return get(k, dd < 11 ? 0 : dd < 36 ? 1 : 2)
     if (k === 'disc' || k === 'kit') return dd > 84 ? null : get(k, dd > 11 ? 1 : 0)
@@ -455,7 +459,7 @@ export function world(canvas) {
         continue
       }
       if (e.hidden) continue
-      const k = e.kind
+      const k = e.model || e.kind
       const size =
         k === 'guard' || k === 'carrier' || k === 'tuft' || k === 'rock' || k === 'cover' ? 32 : 64
       const key =
@@ -547,6 +551,16 @@ export function world(canvas) {
         previous[6] = e.data[6]
       }
       a.set(previous, j + 12)
+      if (previous[4] !== e.data[7]) {
+        e.outMode = previous[4]
+        e.outProgress = previous[5]
+        e.switched = t
+      }
+      if (e.switched != null && d < 25 && t - e.switched < 0.139) {
+        a[j + 20] = e.outMode
+        a[j + 21] = e.outProgress
+        a[j + 22] = 1 - ramp(0, 0.139, t - e.switched)
+      } else a[j + 22] = 0
       for (let h = 0; h < 4; h++) previous[h] = e.data[h]
       previous[4] = e.data[7]
       previous[5] = e.data[11]
@@ -591,7 +605,7 @@ export function world(canvas) {
       }
     }
     for (const m of [sky, soil, sparks.mesh, screen]) scratch.add(new T.Mesh(m.geometry, m.material))
-    for (const target of [rt,broad])gl.initRenderTarget(target)
+    for (const target of [rt, broad]) gl.initRenderTarget(target)
     await gl.compileAsync(scratch, cam)
     state.motionSize.set(2, 2)
     const warmTarget = new T.WebGLRenderTarget(4, 4)

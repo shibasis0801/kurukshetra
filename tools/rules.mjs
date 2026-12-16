@@ -12,6 +12,16 @@ assert.equal(
   world.divisions.reduce((sum, d) => sum + d.counts.reduce((a, b) => a + b, 0), 0),
   9504,
 )
+for (const act of [1, 2]) {
+  const w = field(act)
+  assert.equal(
+    w.divisions.reduce((n, d) => n + d.animals.reduce((a, b) => a + b), 0),
+    504,
+  )
+  assert.ok(w.entries.some((e) => e.model === 'rest-elephant'))
+  assert.ok(w.entries.some((e) => e.model === 'rest-horse'))
+  assert.ok(w.entries.every((e) => !['elephant', 'horse', 'ruin'].includes(e.kind) || e.tilt === 0))
+}
 function go(b, p) {
   const h = b.hero,
     dx = p.x - h.x,

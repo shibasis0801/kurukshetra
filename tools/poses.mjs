@@ -29,6 +29,15 @@ for (let k = A.portrait; k <= lastPose; k++) {
       let p = rig.parents[i]
       if (p >= 0) pos[i].subVectors(rest[i], rest[p]).applyQuaternion(q[p]).add(pos[p])
     }
+    if (k >= A.fall) {
+      assert.ok(pos.every((p) => Number.isFinite(p.lengthSq())))
+      if (k !== A.lifted) {
+        assert.ok(Math.min(...pos.map((p) => p.y)) >= -0.00001)
+        if (j === samplesPerPose - 1)
+          assert.ok(pos[0].y < 0.31 && pos[4].y < 0.45, 'Grounded ' + k + ' ' + pos[0].y + ' ' + pos[4].y)
+      } else assert.ok(pos[0].y > 1.2 && pos[7].y < pos[2].y)
+      continue
+    }
     const ankle = Math.min(pos[13].y, pos[17].y) - 0.088
     low = Math.min(low, ankle)
     high = Math.max(high, ankle)

@@ -59,9 +59,12 @@ export function field(act, veil = false) {
     decoration = rng(1992 + act),
     life = rng(789)
   function put(kind, x, z, yaw = 0, scale = 1, color = white, tilt = 0, mode = 0, emblem = 0, raise = 0) {
+    const model = tilt && (kind === 'elephant' || kind === 'horse') ? 'rest-' + kind : kind
+    if (model !== kind || kind === 'ruin') tilt = 0
     const y = ground(x, z) + raise
     const e = {
       kind,
+      model,
       x,
       y,
       z,
@@ -75,7 +78,7 @@ export function field(act, veil = false) {
       data: [x, y, z, yaw, scale, decoration(), tilt, mode, ...rgb(color), emblem],
     }
     entries.push(e)
-    if (['wagon', 'ruin', 'elephant', 'tree', 'horse'].includes(kind) && !tilt)
+    if (['wagon', 'ruin', 'elephant', 'tree', 'horse'].includes(kind) && !tilt && model === kind)
       solid.push([
         x,
         z,

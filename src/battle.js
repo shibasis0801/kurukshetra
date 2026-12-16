@@ -641,7 +641,7 @@ export function battle(world, record, emit, restored = null) {
     }
     if (running && Math.floor(prevStride * 2) !== Math.floor(stride * 2)) emit('step')
     if (carried) {
-      moveTo(carried, hero.x, hero.z, turn + PI / 2, 0, 1.571, 1.296)
+      moveTo(carried, hero.x, hero.z, turn, A.lifted, 0, 0.027 + 0.019 * sin(tau * stride * 2))
       if (distance(hero, safe) < 1.92) drop(true)
     }
     if (!guard && evade <= 0 && attack <= 0)

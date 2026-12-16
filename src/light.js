@@ -45,7 +45,7 @@ varying vec4 priorClip;
 #endif
 uniform highp sampler2D rigPoses;
 #ifdef PERSON
-attribute vec4 joints,weights;
+attribute vec4 joints,weights,blendPose;
 #ifdef PLAYER
 uniform vec3 previousPose;
 uniform vec2 stridePose;
@@ -125,8 +125,16 @@ void main(){
  if(material==9.)p.x+=uv.y*uv.y*.089*sin(time*2.43+home.x*.83+home.z*.25);
  if(material==14.){p.y*=.96+.284*sin(15.*time+p.x*129.);p.x+=.057*sin(13.*time+uv.y*5.);}
  #ifdef PERSON
- if(alive>.5){
-  mat4 m=skinPose(frameAt(k,device,seed));
+ {
+  float fallen=clamp(abs(tilt)*.63662,0.,1.);
+  float landing=30.+floor(min(seed,.9999)*10.);
+  mat4 m=skinPose(frameAt(fallen>0.?landing:k,fallen>0.?fallen:device,seed));
+  #ifndef PLAYER
+  if(blendPose.z>.001&&fallen<.01){
+   mat4 old=skinPose(frameAt(blendPose.x,blendPose.y,seed));
+   m=m*(1.-blendPose.z)+old*blendPose.z;
+  }
+  #endif
   #ifdef PLAYER
   if(previousPose.z>.001&&k!=4.){
     mat4 old=skinPose(frameAt(previousPose.x,previousPose.y,seed));
@@ -139,6 +147,19 @@ void main(){
   }
   #endif
   p=(m*vec4(p,1.)).xyz;n=mat3(m)*n;
+  float drop=k==40.?1.:smoothstep(.21,.72,fallen);
+  if(drop>.0&&(joints.x==7.||joints.x==10.)&&material==1.&&weights.x>.99){
+    float side=sign(position.x);
+    vec3 loose=position-vec3(side*.275,.906,-.03);
+    if(side<0.){loose.xy=rot(-1.57)*loose.xy;n.xy=rot(-1.57)*normal.xy;}
+    else{loose.yz=rot(1.01)*loose.yz;n.yz=rot(1.01)*normal.yz;}
+    loose.xz=rot(seed*8.)*loose.xz;
+    loose+=vec3(side*(.599+.19*seed),side<0.?.086:.049,.4*seed-.2);
+    p=mix(p,loose,drop);
+    if(k==40.)p=vec3(.19,1.44,-.15);
+  }
+  if(fallen>.61)p.y=max(-.009,p.y);
+  if(k==3.)p.y+=.009*sin(3.*time+seed)*smoothstep(.73,1.,position.y);
   #ifdef PLAYER
   // Animate the cord's centre in the opposite wrist frame until release.
   if(material==8.5 && k>=12. && k<=24. && mod(k,4.)==0. && st.x>.5){
@@ -150,14 +171,15 @@ void main(){
  }
  #endif
  #ifdef HUMAN
- if(alive<.99){
-  float s=seed*20.,side=sign(p.x);
-  p.x+=.138*sin(s)*smoothstep(.145,.247,abs(p.x))+.141*side*(1.-smoothstep(.0,.84,p.y));
-  p.z-=.043*cos(s*side+2.3*p.y);
-  if(p.y>1.43)p.x+=.053*sin(s);
-  if(k==3.)p.z+=.038*sin(3.*time+seed)*smoothstep(.73,1.,p.y);
- }
  #ifndef PERSON
+ if(alive<.99){
+  float s=seed*20.,f=clamp(abs(tilt)*.63662,0.,1.),side=sign(p.x);
+  float limb=1.-smoothstep(.17,.81,p.y);
+  vec3 rest=vec3(p.x+limb*.238*side+.116*sin(s+p.y*3.),.134+p.z*(seed>.48?1.:-1.)+.061*limb,.931-p.y);
+  rest.y=max(.034,rest.y);
+  if(material==1.&&abs(p.x)>.21){rest.x+=side*.28;rest.y=.061+.33*p.z;}
+  p=mix(p,rest,f);n.yz=rot(1.57*f)*n.yz;
+ }
  if(alive>.5){
  p.x+=p.y*.014*sin(phase*2.);
  if(k>=5.&&k<=7.){p.z-=.193*smoothstep(.91,1.4,p.y);p.x+=.085*sin(phase*5.)*p.y;}
@@ -176,35 +198,18 @@ void main(){
   #endif
  }
  #endif
+ #ifndef HUMAN
  if(abs(tilt)>.001){
-  float f=abs(sin(tilt));
-  #ifdef ANIMAL
-   p.z-=f*.02;p.y-=f*1.15;
-   #ifdef BIG
-    p.y-=f*.56;
-   #endif
-  #elif defined(HUMAN)
-  p.y-=f*.89;
-  #endif
   p.yz=rot(tilt)*p.yz;n.yz=rot(tilt)*n.yz;
-  #ifdef HUMAN
-   p.y+=.164*f;p.y=max(-.007,p.y);
-   p.x+=sin(seed*36.)*.161*smoothstep(.135,.249,abs(p.x))*f;
-   p.x+=.15*cos(9.*seed)*sin(p.z*3.)*f;
-  #elif defined(ANIMAL)
-   #ifdef BIG
-    p.y+=.82*f;
-   #else
-    p.y+=.321*f;
-   #endif
-  #endif
  }
+ #endif
  p.xz=rot(home.w)*p.xz;n.xz=rot(home.w)*n.xz;
  place=p*pose.x+origin;N=n;
  #ifdef MOTION
  vec3 last=position;
  #ifdef PERSON
- last=(skinPose(frameAt(oldAction.x,oldAction.y,seed))*vec4(last,1.)).xyz;
+ float lastFall=abs(oldAction.z)*.63662;
+ last=(skinPose(frameAt(lastFall>.0?(30.+floor(min(seed,.9999)*10.)):oldAction.x,lastFall>.0?lastFall:oldAction.y,seed))*vec4(last,1.)).xyz;
  #endif
  last.xz=rot(oldHome.w)*last.xz;
  priorClip=priorVP*vec4(oldHome.xyz+last*pose.x,1.);

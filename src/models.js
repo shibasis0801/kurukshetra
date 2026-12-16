@@ -40,6 +40,74 @@ const hides = Array.from({ length: 6 }, () => {
   g.computeVertexNormals()
   return g
 })
+// Recumbent mounts have their own geometry and no rider, mast or canopy.
+// Keep the scanned hide, curl the lower limbs into the body and let the
+// neck and head rest on the earth independently from the rib cage.
+export function recumbent(ele, d) {
+  const f = new Form(d),
+    g = hides[(ele ? 3 : 0) + d].clone()
+  const p = g.attributes.position,
+    r = ele ? 0.744 : 0.307,
+    b = ele ? 1.82 : 1.16
+  const smooth = (a, x) => Math.min(1, Math.max(0, x / a))
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i)
+    const leg = smooth(0.48 * b, b * 0.81 - y),
+      neck = smooth(b * 0.68, x - 0.4 * b)
+    const side = Math.sign(z)
+    let depth = (y - b) * 0.93 + neck * 0.34 * b
+    const lower = smooth(0.45 * b, 0.48 * b - y)
+    x += leg * (x > 0 ? -0.28 : 0.24) * b + lower * 0.18 * b + neck * neck * 0.086 * b
+    depth += lower * 0.186 * b + leg * side * 0.17 * b
+    const h = r + z * (1 - neck * 0.25) - r * (0.36 * neck + 0.36 * leg) + 0.12 * leg * b * side
+    p.setXYZ(i, x, Math.max(0.018, h), depth)
+  }
+  g.computeVertexNormals()
+  f.add(g, 0, 0, 0, 1, 1, 1, ele ? 0x746f68 : 0xead1c1, 5)
+  if (ele) {
+    // Split carrier rails and a folded awning in the dirt.
+    for (let s of [-1, 1])
+      f.rod([-0.85, 0.12, 1.58 + s * 0.41], [0.9, 0.081, 1.78 + s * 0.35], 0.063, wood)
+    for (let i = -2; i <= 2; i++) f.rod([i * 0.37, 0.1, 1.13], [i * 0.39, 0.116, 2.14], 0.043, brass)
+    f.sheet(
+      10,
+      10,
+      (u, v) => [
+        (u - 0.5) * 1.83,
+        0.17 + 0.058 * sin(u * 17 + v * 3) + 0.036 * sin(v * 16),
+        1.36 + v * 0.72 + 0.14 * sin(u * 5),
+      ],
+      white,
+      2,
+    )
+    f.rod([1.08, 0.08, 1.39], [1.825, 0.097, 2.13], 0.045, brass)
+  } else {
+    f.line(
+      [
+        [-0.78, 0.24, 0.16],
+        [-1.06, 0.137, 0.32],
+        [-1.31, 0.06, 0.22],
+        [-1.62, 0.048, 0.293],
+      ],
+      0.063,
+      0x331b13,
+      6,
+    )
+    for (let s of [-1, 1])
+      f.line(
+        [
+          [0.61, 0.39, 0.686],
+          [1.08, 0.25, 1.04],
+          [1.33, 0.086, 0.997 + s * 0.14],
+        ],
+        0.013,
+        wood,
+      )
+  }
+  return f.geometry()
+}
 export function mount(ele, d) {
   const f = new Form(d),
     detail = !d
@@ -255,11 +323,46 @@ export function vehicle(kind, d) {
     wheel(f, 0.684, d)
     return f.geometry()
   }
-  const ruined = kind === 'ruin'
+  if (kind === 'ruin') {
+    f.at(0.23, 0.13, -1.27, -1.52, 0.21, 0.04)
+    wheel(f, 0.619, d)
+    f.at(-0.325, 0.644, 0.755, -0.329, 0, -0.117)
+    wheel(f, 0.658, d)
+    f.at()
+    f.rod([-0.25, 0.09, -0.91], [-0.327, 0.639, 0.77], 0.092, wood)
+    for (let i = -3; i <= 3; i++) {
+      let x = i * 0.214
+      f.rod(
+        [x, 0.123 + 0.016 * i, -0.782],
+        [x - 0.025, 0.71, 0.63],
+        0.108,
+        i % 2 ? wood : 0x90542a,
+        0,
+        0.093,
+        5,
+      )
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = i * 0.325 - 0.822
+      f.rod(
+        [x, 0.142, -0.736],
+        [x - 0.15, 0.36 + 0.26 * sin(i * 1.27) ** 2, -0.801],
+        0.077,
+        wood,
+        0,
+        0.042,
+      )
+    }
+    f.rod([0.59, 0.57, 0.366], [2.27, 0.06, 0.82], 0.074, wood, 0, 0.033)
+    f.rod([0.456, 0.103, -0.53], [1.686, 0.047, -0.471], 0.062, wood, 0, 0.043)
+    f.box(-0.32, 0.16, -0.65, 0.93, 0.044, 0.41, 0xde9045, 2, -0.018, 0.19, 0.09)
+    return f.geometry()
+  }
+
   f.box(0, 0.864, 0, 1.57, 0.158, 1.764, wood)
   f.rod([0, 0.731, -1.27], [0, 0.731, 1.27], 0.104, wood)
   for (let s of [-1, 1]) {
-    if (!ruined || s === 1) {
+    {
       f.at(0, 0.734, s * 1.015)
       wheel(f, 0.676, d)
       f.at()
@@ -272,11 +375,11 @@ export function vehicle(kind, d) {
         f.ring(i * 0.202, 1.328, s * 0.923, 0.085, 0.013, gold)
         f.oval(i * 0.202, 1.328, s * 0.923, 0.042, 0.09, 0.023, gold, 1)
       }
-    f.rod([0.341, 0.858, 0.647 * s], [ruined ? 1.49 : 3.92, 1.273, 0.644 * s], 0.059, wood)
+    f.rod([0.341, 0.858, 0.647 * s], [3.92, 1.273, 0.644 * s], 0.059, wood)
     f.oval(0.814, 1.751, s * 0.857, 0.091, 0.178, 0.089, gold, 1)
   }
   f.box(0.761, 1.349, 0, 0.114, 0.824, 1.761, brass, 1)
-  if (!ruined) {
+  {
     f.rod([3.875, 1.302, -1.85], [3.875, 1.302, 1.85], 0.052, wood)
     f.rod([-0.653, 1.232, 0.667], [-0.653, 4.142, 0.667], 0.041, gold, 1)
     f.oval(-0.653, 3.572, 0.667, 1.05, 0.169, 1.045, 0xe69832, 1, 0, 0, 0, 26)

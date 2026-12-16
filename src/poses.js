@@ -269,7 +269,92 @@ function chain(i, root, target, pole, q, r) {
     q[i + 1].setFromUnitVectors(forward, lower.normalize()).multiply(restToForward)
   } else q[i + 1].setFromUnitVectors(b.normalize(), lower.normalize())
 }
+// Direction, roll, head turn, two knee flexions, arm spread and forearm curl.
+// The root is solved from the lowest contact on each sample, including the
+// brief intermediate pose when one knee touches before the hips.
+const landings = [
+  [1, 6, 32, 12, 6, 25, 64, 12, 42],
+  [-1, -8, 62, 4, 19, 62, 14, 116, 14],
+  [1, 17, -38, 44, 9, 15, 78, 81, 26],
+  [-1, -13, -58, 11, 5, 56, 42, 25, 77],
+  [1, -11, 46, 12, 49, 44, 14, 90, 36],
+  [1, 3, -46, 5, 16, 78, 31, 62, 6],
+  [-1, 6, 53, 24, 5, 105, 21, 63, 17],
+  [1, 13, 21, 37, 28, 8, 32, 37, 95],
+  [-1, 0, -55, 4, 27, 19, 98, 98, 63],
+  [1, -8, -32, 5, 9, 37, 22, 22, 34],
+]
+const parent = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 13, 0, 15, 16, 17]
+const support = [
+  0.142, 0.13, 0.154, 0.083, 0.112, 0.069, 0.059, 0.04, 0.069, 0.059, 0.04, 0.079, 0.058, 0.045, 0.018,
+  0.079, 0.058, 0.045, 0.018,
+]
+function settle(k, t, q, root, r) {
+  const carried = k === A.lifted
+  const [dir, roll, head, l, rk, la, ra, lc, rc] = landings[carried ? 0 : k - A.fall]
+  const twist = ramp(0.05, 0.84, t),
+    fall = ramp(0.1, 0.89, t),
+    catchGround = sin(PI * ramp(0.04, 0.78, t))
+  const flat = dir * 90 * fall,
+    arm = ramp(0.12, 0.91, t),
+    bend = ramp(0.16, 0.77, t)
+  const pos = r.map(() => v())
+  for (let j = 0; j < 5; j++) {
+    const bow = j === 4 ? 8 : j === 3 ? 4 : 0
+    setAngle(
+      q[j],
+      flat - dir * (bow * fall + catchGround * (j * 3 + 4)),
+      roll * twist * (1 - j * 0.19),
+      dir * twist * (j === 4 ? head : roll * 0.42),
+    )
+  }
+  for (const s of [-1, 1]) {
+    const i = s < 0 ? 5 : 8,
+      j = s < 0 ? 11 : 15
+    const knee = s < 0 ? l : rk,
+      abduct = s < 0 ? la : ra,
+      curl = s < 0 ? lc : rc
+    const spread = s * (abduct * arm + 10 * catchGround)
+    setAngle(q[i], flat + dir * (4 * arm + 28 * catchGround), spread * dir, 6 * s)
+    setAngle(q[i + 1], flat + dir * arm * (curl > 70 ? 19 : 6), dir * (spread - s * curl * arm), s * 3)
+    q[i + 2].copy(q[i + 1])
+    const flex = knee * bend + 42 * catchGround
+    setAngle(q[j], flat + dir * flex, s * (6 + 11 * bend), s * 6)
+    setAngle(q[j + 1], flat - dir * flex * 0.96, s * (7 + 9 * bend), s * 4)
+    setAngle(q[j + 2], flat - dir * (flex * 0.82 - 16 * bend), s * 16, 0)
+    q[j + 3].copy(q[j + 2])
+  }
+  if (carried) {
+    // Drape chest over the carrier's shoulder and let the shins and hands hang.
+    root.set(0.208, 1.485, -0.216)
+    setAngle(q[0], 65, 0, 0)
+    setAngle(q[1], 83, 0, 0)
+    setAngle(q[2], 114, 0, 0)
+    setAngle(q[3], 132, 0, 0)
+    setAngle(q[4], 136, 0, 17)
+    for (const s of [-1, 1]) {
+      const i = s < 0 ? 5 : 8,
+        j = s < 0 ? 11 : 15
+      setAngle(q[i], -23, 0, s * 9)
+      setAngle(q[i + 1], -7, 0, 0)
+      q[i + 2].copy(q[i + 1])
+      setAngle(q[j], 35, s * 4, 0)
+      setAngle(q[j + 1], 1, 0, 0)
+      setAngle(q[j + 2], -27, 0, 0)
+      q[j + 3].copy(q[j + 2])
+    }
+    return
+  }
+  let floor = -support[0]
+  for (let i = 1; i < q.length; i++) {
+    const j = parent[i]
+    pos[i].subVectors(r[i], r[j]).applyQuaternion(q[j]).add(pos[j])
+    floor = Math.min(floor, pos[i].y - support[i])
+  }
+  root.set(0.06 * sin(roll) * fall, -floor, dir * (0.19 * catchGround - 0.1 * fall))
+}
 export function articulate(k, t, q, root, r) {
+  if (k >= A.fall) return settle(k, t, q, root, r)
   const p = sample(k, t),
     run = k === A.run || k === A.transport,
     portrait = k === A.portrait
