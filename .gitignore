@@ -1,0 +1,11 @@
+node_modules/
+dist/
+review/
+.venv/
+.wrangler/
+.DS_Store
+.env*
+*.log
+__pycache__/
+.stage/
+.previous/

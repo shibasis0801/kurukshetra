@@ -1,0 +1,116 @@
+import { lossLabels, chapters } from './field.js'
+import { commands, keyName } from './input.js'
+import books from './books.json'
+const link = (href, name) => `<a href="${href}" rel="noopener" target="_blank">${name}</a>`
+const line = (a, b) => `<div class="pair"><span>${a}</span><span>${b}</span></div>`
+const ph = (id, name, by) => link('https://polyhaven.com/a/' + id, name) + ' · ' + by
+const resources = [
+  ['brown_mud_dry', 'Brown Mud Dry', 'Rob Tuytel'],
+  ['rough_linen', 'Rough Linen', 'Colormass and Rico Cilliers'],
+  ['planks_brown_10', 'Planks Brown 10', 'Rob Tuytel'],
+  ['sand_01', 'Sand 01', 'Rob Tuytel'],
+  ['drackenstein_quarry_puresky', 'Drackenstein Quarry sky', 'Andreas Mischok and Jarod Guest'],
+  ['island_tree_01', 'Island Tree 01', 'Rob Tuytel and Rico Cilliers'],
+  ['island_tree_02', 'Island Tree 02', 'Rob Tuytel and Rico Cilliers'],
+  ['weathered_brown_planks', 'Weathered Brown Planks', 'Dimitrios Savva and Rico Cilliers'],
+  ['brass_pot_01', 'Brass Pot 01', 'Rico Cilliers'],
+  ['wicker_basket_01', 'Wicker Basket 01', 'Kuutti Siitonen'],
+  ['food_pomegranate_01', 'Pomegranate', 'Oliver Harries'],
+  ['wooden_bowl_01', 'Wooden Bowl 01', 'Oliver Harries'],
+]
+const fx = [
+  ['pbimal', 570665, 'Conch, middle'],
+  ['pbimal', 570666, 'Conch, ending'],
+  ['gurek', 547967, 'Herd of horses'],
+  ['felix.blume', 385947, 'Horse neigh'],
+  ['craigsmith', 437078, 'Ox cart'],
+  ['ohmypro', 400703, 'Horse walking in mud'],
+  ['brunoboselli', 459675, 'Night ambience'],
+  ['NickTayloe', 813328, 'Crackling flames'],
+]
+export function pages(tab, a, game, cfg, record, dead) {
+  const title = chapters[a.world.act]
+  if (tab === 'controls')
+    return `<h2>Controls</h2><p>Move the mouse to look. Click to strike, hold the right button to guard and use the wheel to change distance. A guard begun just as a warning closes can turn the clash. If mouse capture is unavailable, drag to turn.</p>
+ <small>Choose a key below to reassign it. Escape cancels. Use 1, 2 or 3 to replay a phase, Enter to continue, and Escape to pause.</small>
+ ${Object.keys(commands)
+   .map((k) =>
+     line(commands[k], '<button data-bind="' + k + '"><kbd>' + keyName(cfg.keys[k]) + '</kbd></button>'),
+   )
+   .join('')}
+ <h3>Touch and controller</h3><p>Drag the left circle to move and the right side to look. Pinch to zoom. On a controller, move and look with the two sticks. Use X to strike, A to dodge, B to carry, Y to rally, LB to guard and RB for sight. Press the right stick to lock on, D-pad up for your power, and Start to pause.</p>`
+  if (tab === 'settings')
+    return `<h2>Picture and sound</h2><label>Graphics<select id="quality">${[
+      ['auto', 'Adaptive · 8K target'],
+      ['ultra', '8K · fidelity'],
+      ['balanced', 'Balanced'],
+      ['fast', 'Performance'],
+    ]
+      .map(
+        ([k, v]) =>
+          '<option ' + (k === cfg.quality ? 'selected' : '') + ' value="' + k + '">' + v + '</option>',
+      )
+      .join('')}</select></label>
+ <small>Adaptive begins with 8K reconstruction on supported desktops and can halve the working dimensions under load. Fidelity keeps the full reconstruction grid and streams all four 8K materials. Use ${keyName(cfg.keys.photo)} for a native still.</small>
+ ${line('Scene samples', a.samples.join(' × '))}${line('Reconstruction', a.reconstructionSize.join(' × '))}${line('Output', a.size.join(' × '))}${line('8K materials loaded', a.installed.length + ' / 4')}
+ <label>Volume<input id="volume" type="range" min="0" max="1.25" step=".01" value="${cfg.volume}"></label>
+ <label>Look sensitivity<input id="sensitivity" type="range" min=".25" max="2.9" step=".05" value="${cfg.sensitivity}"></label>
+ ${[
+   ['subtitles', 'Subtitles'],
+   ['reduced', 'Reduced motion'],
+   ['veil', 'Cover more fallen people'],
+   ['meter', 'Frame rate and resolution'],
+ ]
+   .map(
+     ([k, n]) =>
+       '<label>' + n + '<input id="' + k + '" type="checkbox" ' + (cfg[k] ? 'checked' : '') + '></label>',
+   )
+   .join('')}
+ <small>Changing the covering preference takes effect at the next phase or retry.</small>`
+  if (tab === 'roll') {
+    let rows = a.world.divisions
+    const sum = (s, k, i) =>
+      rows
+        .filter((d) => d.side === s)
+        .reduce((n, d) => n + d[k][i], 0)
+        .toLocaleString('en')
+    const tr = (n, k, i) =>
+      '<tr><td>' + n + '</td><td>' + sum(0, k, i) + '</td><td>' + sum(1, k, i) + '</td></tr>'
+    const complete = record.done.every(Boolean),
+      totals = Object.values(record.results || {})
+    const final =
+      complete && game?.finished
+        ? `<h2>The conches fall silent</h2><p>${game.stats.name} held the crossing from the first morning to the last stand.</p>
+   ${line(
+     'Advances repelled',
+     totals.reduce((n, t) => n + t.repelled, 0),
+   )}
+   ${line(
+     'Timed guards',
+     totals.reduce((n, t) => n + t.parries, 0),
+   )}
+   ${line('People brought to safety', record.saved.length + ' / 9')}
+   <p>You can return to the field to help those still waiting.</p>`
+        : ''
+    return `${final}<h2>The two hosts</h2><p>${title}. Seven Pandava divisions face eleven Kaurava divisions. The people in these two records are the represented ranks at the start of this phase. The skirmish around you is tracked separately.</p>
+   <table><tr><th>Depicted ranks</th><th>Pandava</th><th>Kaurava</th></tr>
+   ${lossLabels.map((n, i) => tr(n, 'counts', i)).join('')}${tr('Animals standing', 'animals', 0)}${tr('Animals down', 'animals', 1)}${tr('Animals away', 'animals', 2)}${tr('Chariots intact', 'vehicles', 0)}${tr('Chariots lost', 'vehicles', 1)}${tr('Chariots away', 'vehicles', 2)}</table>
+   <p>These are scene estimates. The epic gives a traditional reckoning of forces, with people, animals and vehicles counted differently. It does not establish these casualty figures.</p>
+   <details><summary>Each division</summary>${rows.map((d) => line(d.name, d.counts[3] + d.counts[4] + d.counts[5] + ' fallen · ' + d.counts[0] + ' standing')).join('')}</details>
+   <h3>Those who remain</h3>
+   <p>In Ashwatthama’s report, Yudhishthira, Bhima, Arjuna, Nakula, Sahadeva, Krishna and Satyaki survive on the Pandava side. On his own side he names himself, Kripa and Kritavarma.</p>
+   <p>Yuyutsu has gone with the households. Bhishma lives on, awaiting his time. The women and other camp survivors have their own stories. Drona, Karna, Duryodhana, Dhrishtadyumna and Draupadi’s sons are among the dead.</p>
+   <small>The ordinary people you can save are original characters.</small>`
+  }
+  if (tab === 'credits')
+    return `<h2>Sources & credits</h2><p>Kurukshetra is a playable interpretation of the Mahabharata. The chronology is condensed. Terrain, dress, badges, formations, powers and the people you rescue are artistic inventions. The encounter at the crossing is fictional.</p>
+ <h3>The epic</h3><small>K. M. Ganguli, English translation. Section numbers follow Wisdom Library.</small><ul>${books.map(([id, name, n]) => '<li>' + link('https://www.wisdomlib.org/hinduism/book/the-mahabharata-mohan/d/doc' + id + '.html', name) + ' · ' + n + '</li>').join('')}</ul>
+ <h3>Visual references</h3><p>${link('https://www.clevelandart.org/art/2003.111', 'Cleveland Museum of Art, 2003.111')} and ${link('https://asia.si.edu/explore-art-culture/collections/search/edanmdm%3Afsg_F1975.5/', 'National Museum of Asian Art, F1975.5')}. Later artists’ interpretations informed the visual research.</p>
+ <h3>People & motion</h3><p>${link('https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html', 'MakeHuman Community')} core geometry and system skins, CC0. Motion data from the ${link('https://mocap.cs.cmu.edu/', 'Carnegie Mellon University Motion Capture Database')}, recorded with funding from NSF EIA-0196217. New clothing, regalia, animals, vehicles and battle animation for this game.</p>
+ <h3>Scans, materials & sky</h3><small>${link('https://polyhaven.com/license', 'Poly Haven · CC0')}. Geometry simplified and textured for real time. Sky reoriented and graded.</small><ul>${resources.map((a) => '<li>' + ph(...a) + '</li>').join('')}</ul>
+ <h3>Field recordings</h3><small>Freesound · CC0. Edited excerpts mixed with original synthesized impacts, drums and movement.</small><ul>${fx.map(([by, id, n]) => '<li>' + link('https://freesound.org/people/' + by + '/sounds/' + id + '/', n) + ' · ' + by + '</li>').join('')}</ul>
+ <h3>Production</h3><p>Built on ${link('THREE-LICENSE.txt', 'Three.js')}. Motion pipeline, temporal reconstruction, processed materials and input design adapted from our Konark and Akbar games. Offline processing with meshoptimizer, scikit-image, FFmpeg and Sharp. Type under the SIL Open Font License, ${link('fonts/cinzel.txt', 'Cinzel')}, ${link('fonts/cormorant-garamond.txt', 'Cormorant Garamond')} and ${link('fonts/manrope.txt', 'Manrope')}.</p>`
+  return `<h2>${dead ? 'You have fallen' : game ? game.stats.name + ' · ' + title : 'One road through the war'}</h2><p>${dead ? 'Return to this phase with your strength restored. People already carried to safety stay safe.' : game?.finished ? 'The road is safe for now. Walk the field or continue.' : 'Hold the crossing for the Pandava host. Break the opposing advance, rally your companions and bring the wounded to the water stop. One mission carries you from the first conch to the last silence.'}</p>
+ ${game ? line('People brought to safety', record.saved.length) + line('Timed guards', game.parries) + line('Morale', Math.round(game.morale) + '%') : ''}
+ <p>Click to strike, hold the right button to guard. Dodge with Space. Use E near a wounded person, then follow the gold marker. Use G to survey the field.</p><small>Content includes fallen people and animals. More coverings are available in Settings.</small>`
+}

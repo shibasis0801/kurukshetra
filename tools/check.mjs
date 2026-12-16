@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict'
+import sharp from 'sharp'
+import { chromium } from 'playwright-core'
+import { createServer } from 'node:http'
+import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { extname, resolve } from 'node:path'
+const args = process.argv.slice(2)
+const remote = args.find((s) => s.startsWith('https://'))
+const mobile = args.includes('mobile'),
+  monitor = args.includes('monitor')
+const bench = args.includes('bench'),
+  uncap = args.includes('uncapped')
+const quality =
+  args.find((v) => ['auto', 'fast', 'ultra', 'balanced'].includes(v)) || (mobile ? 'fast' : 'auto')
+const delay = (ms) => new Promise((r) => setTimeout(r, ms))
+const server = createServer(async (req, res) => {
+  const f = new URL(req.url, 'http://127.0.0.1').pathname
+  const path = resolve('dist', f === '/' ? 'index.html' : '.' + f)
+  if (!path.startsWith(resolve('dist') + '/')) {
+    res.writeHead(403)
+    res.end()
+    return
+  }
+  try {
+    let file = await readFile(path)
+    res.writeHead(200, {
+      'Content-Type':
+        {
+          '.html': 'text/html; charset=utf-8',
+          '.js': 'text/javascript',
+          '.jpg': 'image/jpeg',
+          '.css': 'text/css',
+          '.woff2': 'font/woff2',
+          '.svg': 'image/svg+xml',
+          '.webp': 'image/webp',
+          '.mp3': 'audio/mpeg',
+        }[extname(path)] || 'application/octet-stream',
+    })
+    res.end(file)
+  } catch {
+    res.writeHead(404)
+    res.end()
+  }
+})
+if (!remote) await new Promise((r) => server.listen(0, '127.0.0.1', r))
+let browser
+try {
+  await mkdir('review', { recursive: true })
+  browser = await chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    args: [
+      '--use-angle=metal',
+      '--enable-gpu',
+      '--disable-background-timer-throttling',
+      ...(uncap ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []),
+    ],
+  })
+  const page = await browser.newPage({
+    viewport: mobile
+      ? { width: 412, height: 873 }
+      : monitor
+        ? { width: 2560, height: 1440 }
+        : { width: 1440, height: 810 },
+    isMobile: mobile,
+    hasTouch: mobile,
+    deviceScaleFactor: 1,
+  })
+  const errors = []
+  const responseErrors = []
+  const report = () => page.evaluate(() => window.game.report())
+  page.on('response', (r) => {
+    if (r.status() >= 400) {
+      console.log('Resource error', r.status(), r.url())
+      responseErrors.push([r.status(), r.url()])
+    }
+  })
+  await page.addInitScript((q) => {
+    if (!localStorage.getItem('kurukshetra.road.v2.config'))
+      localStorage.setItem('kurukshetra.road.v2.config', JSON.stringify({ quality: q }))
+  }, quality)
+  page.on('console', (m) => {
+    if (['error', 'warning'].includes(m.type())) {
+      console.log(m.type(), m.text().slice(0, 1450))
+      if (m.type() === 'error' && !(args.includes('retry') && m.text().includes('ERR_FAILED')))
+        errors.push(m.text())
+    }
+  })
+  page.on('pageerror', (err) => {
+    console.log(err.stack)
+    errors.push(err.message)
+  })
+  const url = remote || 'http://127.0.0.1:' + server.address().port
+  if (args.includes('retry')) {
+    await page.route('**/art/diff.jpg', (route) => route.abort(), { times: 1 })
+  }
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 })
+  const shot = async (name) =>
+    page.screenshot({
+      path: 'review/' + (remote ? 'live-' : mobile ? 'phone-' : '') + name + '.jpg',
+      quality: 93,
+    })
+  await page.waitForFunction(() => window.game?.ready || window.startFailed, null, { timeout: 55000 })
+  console.log('ready', await page.evaluate(() => window.game?.report?.() || window.startFailed))
+  assert.equal(await page.evaluate(() => window.startFailed), undefined)
+  assert.equal((await report()).state, 'title')
+  const entry = await page.locator('script[type=module]').getAttribute('src')
+  console.log('Game bundle', entry)
+  if (remote)
+    assert.ok(
+      (await readFile('dist/index.html', 'utf8')).includes('src="' + entry + '"'),
+      'Stale production entry point',
+    )
+  await delay(640)
+  await shot('title')
+  if (!args.includes('short') && !errors.length) {
+    await page.locator('#enter').click()
+    await delay(477)
+    await shot('fighters')
+    if (args.includes('roles')) {
+      for (let i = 1; i < 4; i++) {
+        await page.locator('[data-role="' + i + '"]').click()
+        await delay(310)
+        await shot('hero' + i)
+      }
+      await page.locator('[data-role="0"]').click()
+    }
+    await page.locator('#begin').click()
+    await delay(842)
+    await shot('play')
+    assert.equal((await report()).fighter, 'Arjuna')
+    assert.equal((await report()).state, 'play')
+    if (quality === 'ultra') await page.waitForFunction(() => window.game.report().hd === 4)
+    const measured = []
+    if (!bench) {
+      await page.waitForFunction(() => window.game.report().audio?.decoded === 8)
+      await page.waitForFunction(() => window.game.report().audio?.peak > 0)
+      console.log('audio', (await report()).audio)
+      if (mobile) {
+        await page.locator('#gift').tap()
+        await page.locator('#hit').tap()
+      } else {
+        await page.keyboard.press('v')
+        await page.keyboard.down('f')
+      }
+      await delay(580)
+      await page.keyboard.up('f')
+      await page.keyboard.press('r')
+      await page.waitForFunction(() => window.game.report().won > 0)
+      await shot('clash')
+      await page.keyboard.press('g')
+      await delay(412)
+      assert.equal((await report()).sight, true)
+      await shot('aerial')
+      await page.keyboard.press('g')
+      if (args.includes('photo')) {
+        await page.waitForFunction(() => window.game.report().hd >= 2)
+        const download = page.waitForEvent('download', { timeout: 30000 })
+        await page.keyboard.press('p')
+        const shot = await download
+        await shot.saveAs('review/Kurukshetra-8k.jpg')
+        const { width, height } = await sharp('review/Kurukshetra-8k.jpg').metadata()
+        console.log('Photo', width, height)
+        assert.deepEqual([width, height], [7680, 4320])
+      }
+      if (mobile) await page.locator('#pause').tap()
+      else await page.keyboard.press('Escape')
+      await page.waitForFunction(() => window.game.report().state === 'panel')
+      const saved = await report()
+      await page.locator('[data-page=credits]').click()
+      assert.ok((await page.locator('#content a').count()) >= 33)
+      await page.locator('[data-page=settings]').click()
+      await shot('settings')
+      await page.locator('#exit').click()
+      await page.locator('#continue').click()
+      assert.ok((await report()).won >= saved.won)
+      await page.keyboard.down('w')
+      await delay(414)
+      await page.keyboard.up('w')
+    }
+    for (let i = 0; i < 3; i++) {
+      if (i || !bench) await page.keyboard.press(String(i + 1))
+      await delay(bench ? 3100 : 585)
+      const initial = await report()
+      assert.equal(initial.scene, i)
+      assert.equal(initial.state, 'play')
+      if (bench) {
+        await page.keyboard.down('f')
+        await page.keyboard.down('d')
+        const result = await page.evaluate(async () => {
+          const gl = document.getElementById('world').getContext('webgl2')
+          const pixel = new Uint8Array(4)
+          // Bound GPU queue skew at both ends of the moving interval.
+          const drain = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+          drain()
+          let frames = [],
+            previous = performance.now(),
+            start = previous
+          await new Promise((done) =>
+            requestAnimationFrame(function frame() {
+              let t = performance.now()
+              frames.push(t - previous)
+              previous = t
+              if (t - start < 5000) requestAnimationFrame(frame)
+              else done()
+            }),
+          )
+          drain()
+          const flushedFps = +((1000 * frames.length) / (performance.now() - start)).toFixed(1)
+          frames = frames.slice(1)
+          frames.sort((a, b) => a - b)
+          const pct = (p) => +frames[Math.floor((frames.length - 1) * p)].toFixed(1)
+          return {
+            frames: frames.length,
+            flushedFps,
+            fps: +((1000 * frames.length) / frames.reduce((a, b) => a + b, 0)).toFixed(1),
+            medianMs: pct(0.5),
+            p95Ms: pct(0.95),
+            p99Ms: pct(0.99),
+            worstMs: pct(1),
+            over50: frames.filter((f) => f > 50).length,
+          }
+        })
+        await page.keyboard.up('f')
+        await page.keyboard.up('d')
+        measured.push({ ...(await report()), ...result })
+        console.log('measured', JSON.stringify(measured.at(-1)))
+      } else console.log('Verified phase', i + 1, initial.quality, initial.size, initial.tri)
+      await shot('act' + i)
+    }
+    if (bench)
+      await writeFile(
+        'review/benchmark-' +
+          quality +
+          (uncap ? '-uncapped' : '') +
+          (monitor ? '-monitor' : '') +
+          '.json',
+        JSON.stringify(
+          {
+            url: remote || 'local',
+            viewport: page.viewportSize(),
+            quality,
+            uncap,
+            chrome: browser.version(),
+            measured,
+          },
+          null,
+          2,
+        ),
+      )
+  }
+  assert.deepEqual(responseErrors, [])
+  if (errors.length) throw Error(errors.length + ' browser errors')
+} finally {
+  await browser?.close()
+  server.close()
+}

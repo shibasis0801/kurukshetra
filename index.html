@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Kurukshetra · When the Conches Fall Silent</title>
+    <meta name="theme-color" content="#17120f" />
+    <link rel="icon" href="seal.svg" />
+    <link rel="stylesheet" href="game.css" />
+  </head>
+  <body>
+    <canvas id="world" tabindex="0" aria-label="The field of Kurukshetra"></canvas>
+    <section id="title">
+      <div class="mast"><img src="seal.svg" width="35" height="35" />The Mahabharata</div>
+      <div class="titleText">
+        <div class="eyebrow"><span></span> Through Sanjaya’s eyes</div>
+        <h1>Kurukshetra</h1>
+        <p class="subtitle">When the Conches Fall Silent</p>
+        <div class="line">
+          <button class="primary" id="enter" disabled>Summoning the armies…</button
+          ><button id="continue" class="secondary" hidden>Continue</button>
+        </div>
+        <div class="tagline">One battle &nbsp; · &nbsp; Four Pandava champions</div>
+      </div>
+      <button id="openSettings" class="tiny gear">Settings & credits</button>
+      <div id="timeline">
+        <button data-scene="0" class="active">I <span>The first morning</span></button
+        ><button data-scene="1">II <span>The fourteenth night</span></button
+        ><button data-scene="2">III <span>The field of mourning</span></button>
+      </div>
+    </section>
+    <section id="pick" hidden>
+      <div class="mast"><img src="seal.svg" width="32" height="32" />The Pandava host</div>
+      <h2>Choose your fighter</h2>
+      <div id="roster"></div>
+      <div class="line">
+        <button id="begin" class="primary">Join the battle</button
+        ><button id="back" class="secondary">Back</button>
+      </div>
+      <div class="tagline">Depicts war and loss. More coverings are available in Settings.</div>
+      <div id="portrait"></div>
+    </section>
+    <section id="hud" hidden>
+      <div id="damage"></div>
+      <div id="flare"></div>
+      <div id="objective">
+        <div class="tiny" id="era"></div>
+        <div id="task"></div>
+        <div id="progress"></div>
+      </div>
+      <button id="pause" class="tiny gear">Ⅱ &nbsp; Menu</button>
+      <div id="topbar">
+        <div id="morale"><i></i></div>
+        <div class="tiny" id="spirit"></div>
+      </div>
+      <div id="rival" hidden>
+        <span></span>
+        <div><i></i></div>
+      </div>
+      <div id="cue" hidden></div>
+      <div id="destination" hidden></div>
+      <div id="vitals">
+        <div id="crest"><img src="seal.svg" width="45" height="45" /></div>
+        <div class="track">
+          <div class="tiny" id="champion"></div>
+          <div id="hp"><i></i></div>
+          <div id="stamina"><i></i></div>
+        </div>
+      </div>
+      <div id="powerline">
+        <div class="action"><kbd id="a1">V</kbd><span id="power"></span></div>
+        <div class="action"><kbd id="a2">R</kbd><span id="rally"></span></div>
+      </div>
+      <div id="tips"></div>
+      <div id="sub"></div>
+      <div id="event"></div>
+      <div id="prompt"></div>
+      <button id="next" class="primary" hidden></button>
+      <div id="touch">
+        <div id="joy"><div id="knob"></div></div>
+        <button data-key="strike" id="hit">Strike</button
+        ><button data-key="block" id="guard">Guard</button
+        ><button data-key="dodge" id="dodge">Dodge</button
+        ><button data-key="power" id="gift">Power</button><button data-key="help" id="aid">Carry</button
+        ><button data-key="sight" id="fly">Sight</button><button data-key="call" id="call">Rally</button>
+      </div>
+    </section>
+    <section id="panel" hidden>
+      <div class="page">
+        <div class="mast"><img src="seal.svg" width="29" height="29" />Kurukshetra</div>
+        <nav>
+          <button data-page="pause">Battle</button><button data-page="controls">Controls</button
+          ><button data-page="settings">Settings</button><button data-page="roll">The hosts</button
+          ><button data-page="credits">Credits</button>
+        </nav>
+        <div id="content"></div>
+        <div id="foot" class="line">
+          <button class="primary" id="resume">Resume</button
+          ><button id="restart" class="secondary">Retry phase</button
+          ><button id="exit" class="secondary">Title</button>
+        </div>
+      </div>
+    </section>
+    <div id="notice"></div>
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>

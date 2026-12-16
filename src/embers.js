@@ -1,0 +1,131 @@
+import * as T from 'three'
+import { sin, cos, rng, rgb } from './base.js'
+
+// One reusable draw for embers, airborne dust and the champion's light trails.
+export function embers(scene) {
+  const capacity = 4500
+  const geo = new T.BufferGeometry()
+  const vertices = new T.InterleavedBuffer(new Float32Array(capacity * 8), 8)
+  vertices.setUsage(T.DynamicDrawUsage)
+  for (const [key, size, off] of [
+    ['position', 3, 0],
+    ['light', 3, 3],
+    ['radius', 1, 6],
+    ['strength', 1, 7],
+  ]) {
+    geo.setAttribute(key, new T.InterleavedBufferAttribute(vertices, size, off))
+  }
+  const uniforms = { height: { value: 1000 } }
+  const mesh = new T.Points(
+    geo,
+    new T.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      vertexShader: `attribute vec3 light;
+   attribute float radius,strength;
+   uniform float height;
+   varying vec4 color;
+   void main(){
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    gl_Position=projectionMatrix*p;
+    gl_PointSize=clamp(height*radius/max(.5,-p.z),1.2,312.);
+    color=vec4(light,strength*smoothstep(.18,.91,-p.z));
+   }`,
+      fragmentShader: `varying vec4 color;
+   void main(){
+    vec2 q=gl_PointCoord*2.-1.;
+    float w=max(0.,1.-dot(q,q));
+    gl_FragColor=vec4(color.rgb,w*w*color.a);
+   }`,
+    }),
+  )
+  mesh.frustumCulled = false
+  mesh.renderOrder = 50
+  scene.add(mesh)
+  let fires = [],
+    last = null,
+    offset = 0
+  const rand = rng(83)
+  const drift = Array.from({ length: 415 }, () => [
+    rand() * 54 - 27,
+    rand() ** 2 * 4.9,
+    rand() * 52 - 26,
+    rand(),
+  ])
+  function add(x, y, z, r, g, b, size, a) {
+    if (offset >= vertices.array.length) return
+    const zbuf = vertices.array
+    zbuf[offset++] = x
+    zbuf[offset++] = y
+    zbuf[offset++] = z
+    zbuf[offset++] = r
+    zbuf[offset++] = g
+    zbuf[offset++] = b
+    zbuf[offset++] = size
+    zbuf[offset++] = a
+  }
+  function draw(world, eye, time, height) {
+    if (last !== world) {
+      fires = world.entries.filter((e) => e.kind === 'pyre')
+      last = world
+    }
+    offset = 0
+    uniforms.height.value = height
+    for (const fx of world.effects || []) {
+      const [r, g, b] = rgb(fx.color),
+        a = Math.min(1, fx.life * 6),
+        s = fx.size || 0.046
+      add(fx.x, fx.y, fx.z, r, g, b, s, a * 1.7)
+      add(fx.x, fx.y, fx.z, r, g, b, s * 5, a * 0.225)
+    }
+    for (const { x, y, z } of fires) {
+      const dist = (eye.x - x) ** 2 + (eye.z - z) ** 2
+      if (dist > 19000) continue
+      const l = 1 + 0.112 * sin(time * 13 + z) + 0.075 * sin(time * 24 + x)
+      add(x, y + 0.71, z, 1, 0.319, 0.043, 4.5 * l, world.act === 1 ? 0.335 : 0.15)
+      add(x, y + 0.61, z, 1, 0.372, 0.077, 2.1 * l, 0.63)
+      if (dist > 3600) continue
+      for (let i = 0; i < 43; i++) {
+        const p = i * 32.73 + x,
+          h = (0.401 * time + i * 0.757) % 1
+        add(
+          x + 0.4 * sin(p) + h * h * 1.56 + 0.23 * sin(time * 4 + p) * h,
+          y + 0.6 + h * 2.86,
+          z + 0.42 * cos(p) + 0.12 * sin(p * 4 + h * 3),
+          1,
+          0.39 + 0.21 * cos(p),
+          0.085,
+          0.011 + 0.034 * (1 - h),
+          1.9 * (1 - h),
+        )
+      }
+    }
+    if (eye.y < 12) {
+      const alpha = world.act === 1 ? 0.076 : 0.135
+      for (const [u, y, v, p] of drift) {
+        let x = ((u + time * 0.661 - eye.x + 540) % 54) - 27 + eye.x,
+          z = ((v - eye.z + 520) % 52) - 26 + eye.z
+        add(
+          x,
+          y + 0.81 + 0.25 * sin(p * 55 + time),
+          z,
+          1,
+          0.798,
+          0.56,
+          0.015 + 0.043 * p,
+          alpha * (1 + sin(p * 120 + time * 1.4)),
+        )
+      }
+    }
+    geo.setDrawRange(0, offset / 8)
+    vertices.clearUpdateRanges()
+    if (offset) {
+      vertices.addUpdateRange(0, offset)
+      vertices.needsUpdate = true
+    }
+    mesh.visible = offset > 0
+  }
+  return { mesh, draw }
+}

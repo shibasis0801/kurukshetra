@@ -1,0 +1,500 @@
+import * as T from 'three'
+import animals from './animals.bin'
+import {
+  Form,
+  rgb,
+  PI,
+  sin,
+  cos,
+  abs,
+  tau,
+  gold,
+  brass,
+  wood,
+  white,
+  black,
+  cream,
+  rng,
+  sqrt,
+  clamp,
+  v,
+} from './base.js'
+let offset = 0
+const hides = Array.from({ length: 6 }, () => {
+  const q = new DataView(animals.buffer, animals.byteOffset + offset)
+  const n = q.getUint32(0, true),
+    nf = q.getUint32(4, true),
+    g = new T.BufferGeometry()
+  offset += 8
+  const xyz = new Int16Array(animals.buffer, animals.byteOffset + offset, n * 3)
+  g.setAttribute(
+    'position',
+    new T.Float32BufferAttribute(
+      Float32Array.from(xyz, (x) => x / 5000),
+      3,
+    ),
+  )
+  offset += xyz.length * 2
+  g.setIndex(new T.BufferAttribute(new Uint16Array(animals.buffer, animals.byteOffset + offset, nf), 1))
+  offset += nf * 2
+  g.computeVertexNormals()
+  return g
+})
+export function mount(ele, d) {
+  const f = new Form(d),
+    detail = !d
+  f.add(hides[(ele ? 3 : 0) + d], 0, 0, 0, 1, 1, 1, ele ? 0x78716b : 0xfbf1df, 5)
+  if (!ele) {
+    for (let j = 0; j < (detail ? 18 : 1); j++) {
+      const u = j / 18,
+        p = []
+      for (let i = 0; i <= (detail ? 12 : 3); i++) {
+        const t = i / (detail ? 12 : 3)
+        p.push([
+          -0.85 - 0.364 * t - 0.104 * sin(5 * t) + 0.052 * cos(u * tau),
+          1.51 - 1.27 * t,
+          0.068 * sin(u * tau) + 0.05 * sin(6 * t + u),
+        ])
+      }
+      f.line(p, detail ? 0.024 : 0.077, 0x42312b, 6)
+    }
+    f.oval(0.548, 1.806, 0, 0.354, 0.1, 0.095, 0x3b2920, 6, 0, 0, 1.011)
+    if (detail)
+      for (let j = 0; j < 18; j++)
+        f.oval(0.398 + 0.022 * j, 1.74 + 0.019 * j, 0.006, 0.043, 0.212, 0.088, 0x352623, 6, 0, 0, -0.21)
+    f.sheet(
+      detail ? 20 : 6,
+      detail ? 28 : 6,
+      (u, t) => {
+        const a = 3.54 * t - 1.77,
+          x = u * 0.794 - 0.563
+        return [x, 1.236 + (0.435 + 0.034 * cos(u * 6)) * cos(a), (0.366 + 0.015 * sin(8 * u)) * sin(a)]
+      },
+      white,
+      12,
+    )
+    for (let s of [-1, 1]) {
+      f.oval(1.076, 1.843, s * 0.166, 0.033, 0.024, 0.019, 0x241a17)
+      f.oval(1.078, 1.85, s * 0.185, 0.006, 0.006, 0.003, white, 1)
+      f.line(
+        [
+          [0.792, 2.022, s * 0.119],
+          [1.01, 1.866, s * 0.189],
+          [1.29, 1.541, s * 0.123],
+        ],
+        0.019,
+        0x69381d,
+      )
+      f.line(
+        [
+          [1.319, 1.643, s * 0.035],
+          [1.258, 1.655, s * 0.112],
+          [1.19, 1.54, s * 0.113],
+          [1.232, 1.491, s * 0.048],
+        ],
+        0.016,
+        brass,
+        1,
+      )
+      f.line(
+        [
+          [1.266, 1.542, s * 0.142],
+          [0.741, 1.337, s * 0.244],
+          [0.285, 1.388, s * 0.344],
+          [-0.198, 1.562, s * 0.297],
+        ],
+        0.01,
+        wood,
+      )
+      if (d < 2) {
+        f.ring(1.232, 1.54, s * 0.129, 0.047, 0.006, gold)
+        f.oval(0.985, 1.899, s * 0.192, 0.041, 0.041, 0.008, gold, 1)
+        f.line(
+          [
+            [0.424, 1.718, 0.07 * s],
+            [0.549, 1.536, 0.237 * s],
+            [0.704, 1.283, s * 0.245],
+            [0.772, 1.169, 0.078 * s],
+          ],
+          0.039,
+          brass,
+          1,
+        )
+        if (detail)
+          for (let j = 0; j < 8; j++) {
+            f.oval(
+              0.498 + 0.037 * j,
+              1.594 - 0.052 * j,
+              s * (0.156 + 0.119 * sin(0.363 * j)),
+              0.02,
+              0.027,
+              0.017,
+              gold,
+              1,
+            )
+            f.oval(-0.533 + 0.1 * j, 1.135, 0.375 * s, 0.02, 0.054, 0.018, gold, 1)
+          }
+      }
+    }
+  } else {
+    for (let s of [-1, 1]) {
+      f.oval(2.142, 2.407, s * 0.47, 0.067, 0.045, 0.03, 0x1e1513)
+      f.oval(2.162, 2.421, s * 0.501, 0.009, 0.008, 0.007, cream, 1)
+      let a = [2.041, 1.912, 0.338 * s]
+      const n = detail ? 20 : 6
+      for (let k = 1; k <= n; k++) {
+        const t = k / n,
+          b = [
+            2.041 + 1.104 * t,
+            1.912 - 0.292 * sin(2.69 * t) + 0.052 * t,
+            s * (0.338 + 0.282 * sin(t * 2.18)),
+          ]
+        f.rod(a, b, 0.128 * (1 - (k - 1) / n) ** 0.61, white, 0, 0.128 * (1 - t) ** 0.61 + 0.002, 12)
+        a = b
+      }
+      f.oval(2.165, 1.872, 0.39 * s, 0.107, 0.141, 0.139, brass, 1, 0, 0, -0.411)
+      if (d < 2) {
+        f.line(
+          [
+            [1.35, 2.847, s * 0.556],
+            [1.633, 2.373, s * 0.852],
+            [1.824, 2.033, s * 0.61],
+            [1.912, 1.716, s * 0.236],
+          ],
+          0.022,
+          cream,
+        )
+        for (let i = 0; i < 16; i++) {
+          const x = -1.392 + i * 0.145
+          f.oval(x, 1.458 + 0.078 * cos(x * 2), s * 0.96, 0.037, 0.077, 0.037, gold, 1)
+        }
+      }
+    }
+    f.sheet(
+      detail ? 30 : 8,
+      detail ? 36 : 8,
+      (u, t) => {
+        const a = 4.323 * t - 2.161,
+          x = u * 2.284 - 1.449
+        return [
+          x,
+          2.049 + 1.04 * cos(a) - 0.11 * x * x,
+          0.97 * clamp(sin(a) * 1.11, -1, 1) + 0.021 * sin(u * 46),
+        ]
+      },
+      0xd9d1b2,
+      12,
+    )
+    f.sheet(
+      detail ? 14 : 5,
+      detail ? 19 : 7,
+      (u, t) => {
+        const a = 1.16 * (u - 0.5)
+        return [
+          1.62 + 0.897 * sin(t * 1.646) - a * a * 0.5,
+          3.202 - t * t * 1.163 - 0.15 * abs(a),
+          a * (1.07 - 0.49 * t),
+        ]
+      },
+      0xfbeaaf,
+      12,
+    )
+    f.line(
+      [
+        [-1.824, 2.402, 0],
+        [-2.08, 1.69, 0.151],
+        [-2.01, 0.834, 0.163],
+        [-2.12, 0.504, 0.186],
+      ],
+      0.046,
+      0x5b5145,
+    )
+    f.oval(-2.136, 0.421, 0.173, 0.09, 0.192, 0.082, black)
+    f.box(-0.217, 3.133, 0, 1.715, 0.214, 1.218, wood)
+    for (let s of [-1, 1]) {
+      f.box(-0.217, 3.407, s * 0.576, 1.681, 0.451, 0.073, brass, 1)
+      f.box(-0.217, 3.695, s * 0.576, 1.747, 0.084, 0.092, gold, 1)
+      for (let p of [-1, 1])
+        f.rod(
+          [-0.217 + p * 0.755, 3.331, s * 0.521],
+          [-0.217 + p * 0.755, 4.874, s * 0.521],
+          0.043,
+          brass,
+          1,
+        )
+    }
+    f.oval(-0.215, 4.873, 0, 1.308, 0.286, 1.081, 0xffecd4, 2, 0, 0, 0, 24)
+    f.rod([-0.215, 4.947, 0], [-0.215, 5.56, 0], 0.197, gold, 1, 0.019)
+    if (detail)
+      for (let j = 0; j < 32; j++) {
+        const a = (j * tau) / 32
+        f.oval(-0.215 + 1.249 * sin(a), 4.757, 1.042 * cos(a), 0.03, 0.104, 0.03, gold, 1)
+      }
+  }
+  return f.geometry()
+}
+function wheel(f, r, d) {
+  f.ring(0, 0, 0, r, 0.062, wood, 0, 0, 0, 0, 56)
+  if (d < 2) {
+    f.ring(0, 0, 0, r + 0.044, 0.021, 0x4a3631, 1, 0, 0, 0, 56)
+    for (let s of [-1, 1]) f.ring(0, 0, s * 0.047, r - 0.016, 0.019, brass, 1, 0, 0, 0, 56)
+  }
+  for (let j = 0; j < (d === 2 ? 4 : 14); j++) {
+    const a = (tau * j) / (d === 2 ? 4 : 14),
+      x = sin(a),
+      y = cos(a)
+    f.rod([0.026 * x, 0.026 * y, 0], [r * x, r * y, 0], 0.043, wood, 0, 0.026)
+    if (!d) f.oval(x * (r - 0.119), y * (r - 0.119), 0, 0.04, 0.08, 0.035, brass, 1, 0, 0, -a)
+  }
+  f.rod([0, 0, -0.183], [0, 0, 0.183], 0.134, brass, 1, 0.134, 18)
+  f.oval(0, 0, 0, 0.109, 0.109, 0.234, gold, 1)
+}
+export function vehicle(kind, d) {
+  const f = new Form(d)
+  if (kind === 'wheel') {
+    wheel(f, 0.684, d)
+    return f.geometry()
+  }
+  const ruined = kind === 'ruin'
+  f.box(0, 0.864, 0, 1.57, 0.158, 1.764, wood)
+  f.rod([0, 0.731, -1.27], [0, 0.731, 1.27], 0.104, wood)
+  for (let s of [-1, 1]) {
+    if (!ruined || s === 1) {
+      f.at(0, 0.734, s * 1.015)
+      wheel(f, 0.676, d)
+      f.at()
+    }
+    f.box(0, 1.311, 0.839 * s, 1.56, 0.774, 0.089, wood)
+    f.box(0, 1.302, 0.891 * s, 1.462, 0.625, 0.024, 0xedbe87, 2)
+    for (let h of [0.953, 1.689]) f.box(0, h, 0.853 * s, 1.64, 0.077, 0.135, brass, 1)
+    if (!d)
+      for (let i = -3; i <= 3; i++) {
+        f.ring(i * 0.202, 1.328, s * 0.923, 0.085, 0.013, gold)
+        f.oval(i * 0.202, 1.328, s * 0.923, 0.042, 0.09, 0.023, gold, 1)
+      }
+    f.rod([0.341, 0.858, 0.647 * s], [ruined ? 1.49 : 3.92, 1.273, 0.644 * s], 0.059, wood)
+    f.oval(0.814, 1.751, s * 0.857, 0.091, 0.178, 0.089, gold, 1)
+  }
+  f.box(0.761, 1.349, 0, 0.114, 0.824, 1.761, brass, 1)
+  if (!ruined) {
+    f.rod([3.875, 1.302, -1.85], [3.875, 1.302, 1.85], 0.052, wood)
+    f.rod([-0.653, 1.232, 0.667], [-0.653, 4.142, 0.667], 0.041, gold, 1)
+    f.oval(-0.653, 3.572, 0.667, 1.05, 0.169, 1.045, 0xe69832, 1, 0, 0, 0, 26)
+    if (!d)
+      for (let i = 0; i < 40; i++) {
+        const a = (tau * i) / 40
+        f.oval(-0.653 + 1.01 * sin(a), 3.509, 0.667 + 1.01 * cos(a), 0.016, 0.092, 0.016, cream, 1)
+      }
+  }
+  return f.geometry()
+}
+export function standard(d) {
+  const f = new Form(d)
+  f.rod([0, 0, 0], [0, 5.405, 0], 0.039, wood, 0, 0.026)
+  f.rod([0, 4.94, 0], [0, 5.526, 0], 0.051, gold, 1, 0.032)
+  f.oval(0, 5.422, 0, 0.119, 0.189, 0.119, brass, 1)
+  if (d < 2) {
+    f.ring(0, 5.771, 0, 0.205, 0.024, gold)
+    f.oval(0, 5.771, 0, 0.085, 0.085, 0.047, gold, 1)
+    for (let i = 0; i < 10; i++)
+      f.rod(
+        [0, 5.771, 0],
+        [0.247 * cos((tau * i) / 10), 5.771 + 0.247 * sin((tau * i) / 10), 0],
+        0.013,
+        gold,
+        1,
+      )
+  }
+  f.sheet(
+    [36, 14, 5][d],
+    [14, 6, 3][d],
+    (u, t) => [
+      0.01 + u * (2.394 - 0.576 * (1 - abs(2 * t - 1)) ** 3),
+      3.78 + 1.329 * t - 0.181 * sin(2.9 * u),
+      0.028 * sin(u * 26 + t * 3),
+    ],
+    white,
+    3,
+  )
+  if (d < 2)
+    for (let i = 0; i < 2; i++)
+      f.sheet(
+        23,
+        2,
+        (u, t) => [0.024 + u * (2.7 - i * 0.57), 3.646 - i * 0.149 + 0.087 * t - 0.46 * u, 0.017 * i],
+        i ? white : gold,
+        13,
+      )
+  return f.geometry()
+}
+export function stuff(kind, d) {
+  const f = new Form(d)
+  if (kind === 'awning') {
+    for (let s of [-1, 1]) {
+      for (let z of [-2, 2]) f.rod([3 * s, 0, z], [3 * s, 2.627, z], 0.072, wood)
+      f.sheet(
+        12,
+        12,
+        (u, t) => [
+          3.23 * t * s,
+          4.16 - t * 1.675 - 0.216 * sin(t * PI) + 0.047 * cos(u * 46),
+          4.58 * (u - 0.5),
+        ],
+        white,
+        12,
+      )
+      f.box(3.087 * s, 1.337, 0, 0.027, 2.6, 4.321, cream, 2)
+    }
+    f.box(0, 1.313, -2.199, 6.199, 2.65, 0.051, white, 2)
+    f.rod([0, 0.03, -2.153], [0, 4.512, -2.153], 0.055, wood)
+  } else if (kind === 'pot' || kind === 'crack') {
+    const h = kind === 'pot' ? 1 : 0.55
+    f.sheet(
+      32,
+      23,
+      (u, t) => {
+        let a = tau * u,
+          y = t * h,
+          r = 0.118 + 0.168 * sin(y * PI) ** 0.7 - 0.129 * y * y + 0.099 * y ** 16
+        return [r * sin(a), 0.65 * y + (h < 1 ? 0.098 * sin(a * 8) * t ** 6 : 0), r * cos(a)]
+      },
+      0xad5836,
+      0,
+    )
+    f.ring(0, 0.304 * h, 0, 0.262, 0.026, 0xcc3421, 0, PI / 2)
+    f.box(0.311, 0.089, 0, 0.449, 0.034, 0.18, 0xb82718, 0, 0, -0.5, -0.4)
+  } else if (kind === 'cover') {
+    f.sheet(
+      d ? 3 : 21,
+      d ? 5 : 32,
+      (u, t) => [
+        (u - 0.5) * 0.89,
+        0.031 +
+          sin(PI * u) ** 0.5 *
+            sin(PI * t) ** 0.4 *
+            (0.321 + 0.026 * cos(32 * u + 4 * t) + 0.045 * sin(t * 23)),
+        (t - 0.5) * 2.08,
+      ],
+      white,
+      2,
+    )
+  } else if (kind === 'disc') {
+    f.rod([0, 0, 0], [0, 0.071, 0], 0.376, wood, 0, 0.358, 22)
+    f.ring(0, 0.063, 0, 0.348, 0.023, brass, 1, PI / 2)
+    f.oval(0, 0.085, 0, 0.131, 0.08, 0.131, brass, 1)
+    if (!d)
+      for (let j = 0; j < 9; j++)
+        f.oval(
+          0.256 * cos((j * tau) / 9),
+          0.076,
+          0.256 * sin((j * tau) / 9),
+          0.023,
+          0.023,
+          0.023,
+          gold,
+          1,
+        )
+  } else if (kind === 'kit') {
+    f.box(-0.119, 0.077, 0, 1.39, 0.038, 0.061, 0x887965, 1, 0, 0.347, 0.071)
+    f.box(-0.723, 0.036, 0.222, 0.319, 0.064, 0.07, wood, 0, 0, 0.347)
+    f.oval(0.493, 0.093, -0.166, 0.138, 0.16, 0.129, 0x965d34, 1, 0, 0, 0.821)
+    f.line(
+      [
+        [-0.982, 0.057, 0.63],
+        [-0.423, 0.071, 0.296],
+        [0.142, 0.08, 0.275],
+        [0.691, 0.044, 0.439],
+      ],
+      0.024,
+      wood,
+    )
+  } else if (kind === 'pyre') {
+    for (let i = 0; i < 15; i++) {
+      let a = i * 2.4,
+        x = 0.65 * cos(a),
+        z = 0.65 * sin(a)
+      f.rod([x, 0.091, z], [-x * 0.48, 0.244 + 0.105 * sin(i), -z * 0.23], 0.102, 0x41281f)
+    }
+    for (let i = 0; i < 9; i++)
+      f.oval(
+        0.245 * sin(i * 4),
+        0.316,
+        0.181 * cos(i * 5),
+        0.112,
+        0.184 + sin(i) * 0.141,
+        0.123,
+        0xff9732,
+        14,
+        0.2,
+        0,
+        0.34 * sin(i),
+      )
+  } else if (kind === 'tree') {
+    const r = rng(192)
+    function foliage(x, y, z, w, h, a, k) {
+      for (let i = 0; i < 3; i++) {
+        const start = f.count,
+          ang = a + (i * PI) / 3
+        f.sheet(
+          2,
+          2,
+          (u, t) => [x + (u - 0.5) * w * cos(ang), y + h * t, z + (u - 0.5) * w * sin(ang)],
+          white,
+          7,
+        )
+        for (let j = start; j < f.count; j++) {
+          f.u[2 * j] = 0.0031 + (i + f.u[2 * j] * 0.981) / 3
+          f.u[2 * j + 1] = 0.0031 + (k + f.u[2 * j + 1] * 0.981) / 3
+        }
+      }
+    }
+    if (d > 0) {
+      foliage(0, -0.12, 0, 12.887, 9.884, 1.57, 1)
+      return f.geometry()
+    }
+    function branch(x, y, z, w, a, l, b, k) {
+      let X = x + sin(a) * cos(b) * l,
+        Y = y + sin(b) * l,
+        Z = z + cos(a) * cos(b) * l
+      f.rod([x, y, z], [X, Y, Z], w, 0x473326, 0, w * 0.7)
+      if (k > 0) {
+        for (let i = 0; i < (k === 4 ? 7 : 3); i++)
+          branch(
+            X,
+            Y,
+            Z,
+            w * (0.48 + r() * 0.23),
+            a + (i - 1) * 1.232 + r(),
+            l * (0.625 + r() * 0.209),
+            0.289 + r() * 0.794,
+            k - 1,
+          )
+      } else foliage(X, Y - 0.5, Z, 2.874 + r() * 1.45, 1.624 + r() * 0.69, a, 0)
+    }
+    branch(0, -0.31, 0, 0.612, 0, 3.39, 1.629, 3 - d)
+    for (let i = 0; i < 12; i++)
+      f.rod([0, 1.733, 0], [1.19 * cos(i * 2.4), -0.098, 1.06 * sin(i * 2.4)], 0.216, 0x453123, 0, 0.072)
+  } else if (kind === 'tuft') {
+    const r = rng(359)
+    for (let i = 0; i < (d ? 5 : 19); i++) {
+      const a = r() * tau,
+        x = r() - 0.5,
+        z = r() - 0.5,
+        h = 0.106 + r() * 0.391
+      f.sheet(
+        1,
+        d ? 1 : 3,
+        (u, t) => [
+          x + 0.24 * cos(a) * t * t + 0.045 * (u - 0.5) * sin(a) * (1 - t * 0.86),
+          -0.025 + h * t,
+          z + 0.24 * sin(a) * t * t - 0.045 * (u - 0.5) * cos(a) * (1 - t * 0.86),
+        ],
+        i % 3 ? 0xd5a966 : 0x9b893f,
+        9,
+      )
+    }
+  } else if (kind === 'rock') {
+    f.oval(0, 0, 0, 0.143, 0.083, 0.093, 0x806444, 0, 0.372, 0.23, 0.21, 8)
+  }
+  return f.geometry()
+}
