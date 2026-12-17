@@ -154,7 +154,7 @@ export function world(canvas) {
     printMap: null,
     rigPoses: rigMap(),
     previousPose: v(),
-    stridePose: new T.Vector2(),
+    stridePose: new T.Vector3(),
     lightPass: 0,
     priorVP: new T.Matrix4(),
     motionSize: new T.Vector2(),
@@ -828,7 +828,7 @@ export function world(canvas) {
       }
     }
     const pp = world.player?.previousPose
-    uniforms.stridePose.value.set(pp?.stride ?? 0, pp?.gait ?? 0)
+    uniforms.stridePose.value.set(pp?.stride ?? 0, pp?.gait ?? 0, pp?.clip ?? 28)
     if (pp) uniforms.previousPose.value.set(pp.mode, pp.progress, pp.weight)
     else uniforms.previousPose.value.set(0, 0, 0)
     let moon = world.moon ?? 0

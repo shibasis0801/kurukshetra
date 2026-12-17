@@ -48,7 +48,7 @@ uniform highp sampler2D rigPoses;
 attribute vec4 joints,weights,blendPose;
 #ifdef PLAYER
 uniform vec3 previousPose;
-uniform vec2 stridePose;
+uniform vec3 stridePose;
 #endif
 mat4 bone(float f,float j){
  ivec2 p=ivec2(int(mod(f,4.))*64+int(j)*3,int(f*.25));
@@ -163,7 +163,7 @@ void main(){
   // Keep moving through the upper-body action. Avoid reposing any carried prop.
   if(stridePose.y>.001&&position.y<1.03&&(joints.x==0.||joints.x>=11.)&&(k==7.||k==41.||k==42.||(k>=12.&&k<28.))){
     float w=stridePose.y*(1.-smoothstep(.58,1.02,position.y));
-    m=m*(1.-w)+skinPose(frameAt(28.,stridePose.x,seed))*w;
+    m=m*(1.-w)+skinPose(frameAt(stridePose.z,stridePose.x,seed))*w;
   }
   #endif
   p=(m*vec4(p,1.)).xyz;n=mat3(m)*n;

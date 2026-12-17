@@ -99,7 +99,7 @@ export function streaks(scene) {
       point(j + 1, 1)
     }
   }
-  function stroke(actor, eye) {
+  function stroke(actor, eye, intensity = 1) {
     if (!actor || actor.mode < A.opening || actor.mode >= A.run || actor.tilt) return
     const k = actor.mode,
       t = actor.data[11],
@@ -117,7 +117,7 @@ export function streaks(scene) {
       return
     }
     const reverse = k >= A.reverse && k < A.finish
-    trail(actor, k, t, role === 1 ? mace : role === 2 ? spear : reverse ? left : right, 0.79)
+    trail(actor, k, t, role === 1 ? mace : role === 2 ? spear : reverse ? left : right, 0.79 * intensity)
     if (role === 3 && ((k >= A.power && k < A.reverse) || k >= A.finish)) trail(actor, k, t, left, 0.57)
   }
   function ribbon(f) {
@@ -190,6 +190,12 @@ export function streaks(scene) {
       }
     }
     stroke(world.player, eye)
+    if (world.challengers)
+      for (const actor of world.challengers) {
+        if (actor.hidden || actor.down || (actor.x - eye.x) ** 2 + (actor.z - eye.z) ** 2 > 11 ** 2)
+          continue
+        stroke(actor, eye, 0.58)
+      }
     for (const a of world.arcs || []) ribbon(a)
     color(3.6, 1.84, 0.433)
     for (const e of world.effects || [])

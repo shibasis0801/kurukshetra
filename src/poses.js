@@ -145,6 +145,34 @@ function sample(k, t) {
       t,
     )
   if (k === A.ready || k === A.run) return breathe(stance, t)
+  if (k >= A.strafeLeft && k <= A.retreat) return breathe(stance, t)
+  if (k >= A.evadeLeft) {
+    const side = k === A.evadeLeft ? -1 : 1
+    const coil = blend(stance, duck, 0.46),
+      slip = blend(duck, protect, 0.37),
+      catchStep = blend(stance, protect, 0.38)
+    coil[2] = -0.039 * side
+    coil[5] = -11 * side
+    slip[2] = 0.092 * side
+    slip[3] = -26 * side
+    slip[5] = 19 * side
+    slip[6] += 0.113 * side
+    slip[12] += 0.108 * side
+    slip[18] = -8
+    catchStep[0] = 0.12
+    catchStep[2] = 0.057 * side
+    catchStep[5] = -9 * side
+    return through(
+      [
+        [0, stance],
+        [0.16, coil],
+        [0.48, slip],
+        [0.76, catchStep],
+        [1, stance],
+      ],
+      t,
+    )
+  }
   if (k >= A.guardLeft) {
     const side = (k - A.guardLeft) % 2 ? 1 : -1,
       parry = k >= A.parryLeft
@@ -408,6 +436,19 @@ export function articulate(k, t, q, root, r) {
       p[13] += 0.043 * stride
     }
   }
+  const lateral = k === A.strafeLeft ? -1 : k === A.strafeRight ? 1 : 0
+  const reverse = k === A.retreat
+  const dodge = k === A.evadeLeft ? -1 : k === A.evadeRight ? 1 : 0
+  if (lateral || reverse) {
+    p[0] += 0.039 + 0.026 * cos(2 * phase)
+    p[2] = lateral * 0.047 * cos(phase)
+    p[3] += 9 * stride
+    p[5] = lateral * (6 + 3 * stride)
+    p[8] += 0.092 * stride
+    p[14] -= 0.092 * stride
+    p[7] -= 0.037 * cos(phase)
+    p[13] += 0.037 * cos(phase)
+  }
   // Hips lead the shoulder, the wrist lags the held mass, and the forward
   // foot takes the load before contact. Apply only to the attacking clips.
   const swing = (k >= A.opening && k < A.run) || k === A.right || k === A.left
@@ -470,6 +511,18 @@ export function articulate(k, t, q, root, r) {
       ? 0.088
       : 0.087 + lift * (jog ? 0.242 : 0.144) + (s < 0 ? 0.032 * sin(PI * clamp(step / 0.158)) : 0)
     const ankle = v(spread * s, y, portrait ? 0.017 : z)
+    if (lateral || reverse) {
+      const swing = Math.max(0, -s * cos(phase))
+      ankle.y = 0.088 + 0.113 * swing * swing
+      ankle.z = (reverse ? 0.177 * stride * s : 0.038 * stride * s) + s * 0.075
+      ankle.x = s * (0.212 + 0.12 * lateral * stride)
+    } else if (dodge) {
+      const lead = s === dodge
+      const spring = sin(PI * ramp(lead ? 0.022 : 0.488, lead ? 0.51 : 0.978, t))
+      ankle.x += dodge * spring * (lead ? 0.19 : 0.145)
+      ankle.y = 0.088 + spring * (lead ? 0.125 : 0.073)
+      ankle.z -= spring * (lead ? 0.097 : -0.054)
+    }
     chain(leg, hip, ankle, v(s * 0.27, 0, -1), q, r)
     setAngle(
       q[leg + 2],

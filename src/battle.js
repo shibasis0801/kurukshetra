@@ -200,6 +200,7 @@ export function battle(world, record, emit, restored = null) {
   world.arcs = []
   const hero = actor(restored?.x ?? 0.03, restored?.z ?? 8.31, stats.color, 'hero' + role, stats.body)
   world.player = hero
+  world.challengers = threats
   hero.previousPose = { mode: A.ready, progress: 0, weight: 0, age: 1, duration: 0.1 }
   hero.hp = restored?.hp || stats.life
   hero.stamina = 100
@@ -705,12 +706,23 @@ export function battle(world, record, emit, restored = null) {
     else if (attack > 0) stroke.yaw = turn
     const arc = atan2(sin(turn - hero.yaw), cos(turn - hero.yaw))
     turn = hero.yaw + arc * (1 - Math.exp(-dt * (attack > 0 ? 32 : 19)))
+    // Resolve movement in the fighter's local axes. The lock camera can
+    // orbit independently, so screen-left is not always the left foot.
+    const right = vx * cos(turn) - vz * sin(turn)
+    const ahead = -vx * sin(turn) - vz * cos(turn)
+    const gait =
+      abs(right) > abs(ahead) ? (right < 0 ? A.strafeLeft : A.strafeRight) : ahead < 0 ? A.retreat : A.run
+    const sideDodge = abs(right) > 0.54
     let mode = carried
       ? running
         ? A.transport
         : A.carry
       : evade > 0
-        ? A.dodge
+        ? sideDodge
+          ? right < 0
+            ? A.evadeLeft
+            : A.evadeRight
+          : A.dodge
         : guard
           ? A.guard
           : attack > 0
@@ -718,7 +730,9 @@ export function battle(world, record, emit, restored = null) {
             : shaken > 0
               ? A.recoil
               : running
-                ? A.run
+                ? lock
+                  ? gait
+                  : A.run
                 : ended || phase() === 'truce'
                   ? 0
                   : A.ready
@@ -726,6 +740,7 @@ export function battle(world, record, emit, restored = null) {
       if (deflect > 0) mode = deflectSide < 0 ? A.parryLeft : A.parryRight
       else if (guardSide) mode = guardSide < 0 ? A.guardLeft : A.guardRight
     } else if (mode === A.recoil) mode = recoilSide < 0 ? A.recoilLeft : A.recoilRight
+    const evading = mode === A.dodge || mode === A.evadeLeft || mode === A.evadeRight
     const defending = mode === A.guard || mode === A.guardLeft || mode === A.guardRight
     const reacting = mode === A.recoilLeft || mode === A.recoilRight
     const blend = hero.previousPose
@@ -734,7 +749,7 @@ export function battle(world, record, emit, restored = null) {
       blend.progress = hero.data[11]
       blend.duration = reacting
         ? 0.041
-        : mode === A.dodge
+        : evading
           ? 0.059
           : attack > 0
             ? min(0.082, stats.rate * 0.227)
@@ -744,23 +759,32 @@ export function battle(world, record, emit, restored = null) {
     blend.age += dt
     blend.weight = 1 - ramp(0, blend.duration, blend.age)
     const prevStride = stride
-    if (running) stride += hypot(x - hero.x, z - hero.z) / (carried ? 1.66 : sprint ? 3.46 : 2.68)
+    if (running)
+      stride +=
+        hypot(x - hero.x, z - hero.z) /
+        (carried
+          ? 1.66
+          : gait !== A.run && (defending || lock || attack > 0)
+            ? 1.43
+            : sprint
+              ? 3.46
+              : 2.68)
     blend.stride = stride % 1
     const stepping = running && (defending || (mode >= A.opening && mode < A.run))
+    if (stepping) blend.clip = gait
     blend.gait = mix(blend.gait || 0, stepping ? 0.82 : 0, 1 - Math.exp(-dt * 22))
     moveTo(hero, clamp(x, -189, 189), clamp(z, -197, 195), turn, mode)
-    hero.data[11] =
-      mode === A.dodge
-        ? clamp(1 - evade / evadeSeconds)
-        : mode === A.parryLeft || mode === A.parryRight
-          ? clamp(1 - deflect / 0.314)
-          : defending
-            ? clamp(guardTime / 0.35)
-            : reacting
-              ? clamp(1 - shaken / 0.315)
-              : attack > 0
-                ? clamp(1 - attack / stroke.duration)
-                : stride % 1
+    hero.data[11] = evading
+      ? clamp(1 - evade / evadeSeconds)
+      : mode === A.parryLeft || mode === A.parryRight
+        ? clamp(1 - deflect / 0.314)
+        : defending
+          ? clamp(guardTime / 0.35)
+          : reacting
+            ? clamp(1 - shaken / 0.315)
+            : attack > 0
+              ? clamp(1 - attack / stroke.duration)
+              : stride % 1
     if (attack > 0 && !stroke.fired && hero.data[11] >= contact[role]) {
       stroke.fired = true
       if (!ended && phase() !== 'truce') impact(stroke)

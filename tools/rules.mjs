@@ -104,7 +104,22 @@ for (const [side, rear, perfect] of [
   for (let j = 0; j < 10; j++) b.update(dt, still, 0, false)
   assert.equal(events.filter((e) => e === 'swing').length, 2)
 }
-console.log('Passed the mission, save, defeat and timed guard checks.')
+for (const side of [-1, 1]) {
+  const { b } = duel()
+  b.action('lock', 0)
+  b.update(dt, { ...still, side }, 0, false)
+  assert.equal(b.hero.mode, side < 0 ? actionPose.strafeLeft : actionPose.strafeRight)
+  b.action('dodge', 0)
+  b.update(dt, { ...still, side }, 0, false)
+  assert.equal(b.hero.mode, side < 0 ? actionPose.evadeLeft : actionPose.evadeRight)
+}
+{
+  const { b } = duel()
+  b.action('lock', 0)
+  b.update(dt, { ...still, forward: -1 }, 0, false)
+  assert.equal(b.hero.mode, actionPose.retreat)
+}
+console.log('Passed the mission, save, defeat, footwork and timed guard checks.')
 
 // Exercise the playable timeline, including a cancelled strike and recovery.
 // The first challenge is placed close enough for every class.

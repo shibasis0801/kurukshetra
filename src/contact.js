@@ -70,8 +70,11 @@ export function contacts() {
           fy = foot.y,
           fz = foot.z
         const pose = e.previousPose
-        if (pose?.gait > 0.001 && (k === A.guard || (k >= A.opening && k < A.run))) {
-          const step = footAt(time, A.run, pose.stride, e.data[5], side)
+        if (
+          pose?.gait > 0.001 &&
+          (k === A.guard || k === A.guardLeft || k === A.guardRight || (k >= A.opening && k < A.run))
+        ) {
+          const step = footAt(time, pose.clip ?? A.run, pose.stride, e.data[5], side)
           fx += (step.x - fx) * pose.gait
           fy += (step.y - fy) * pose.gait
           fz += (step.z - fz) * pose.gait

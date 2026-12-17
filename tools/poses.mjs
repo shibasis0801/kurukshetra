@@ -8,7 +8,16 @@ const q = rest.map(() => new T.Quaternion()),
   before = q.map((v) => v.clone()),
   start = q.map((v) => v.clone()),
   pos = rest.map((v) => v.clone())
-const loops = new Set([A.portrait, A.carry, A.ready, A.run, A.transport])
+const loops = new Set([
+  A.portrait,
+  A.carry,
+  A.ready,
+  A.run,
+  A.transport,
+  A.strafeLeft,
+  A.strafeRight,
+  A.retreat,
+])
 let worst = 0,
   jump,
   low = 0,
