@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { actionPose, contact, strikePose } from '../src/choreography.js'
 import './poses.mjs'
 import { trial } from './playbot.mjs'
+import { ground } from '../src/base.js'
 import { field } from '../src/field.js'
 import { battle, roster } from '../src/battle.js'
 const dt = 1 / 30,
@@ -95,6 +96,19 @@ for (const [side, rear, perfect] of [
   assert.ok(b.world.arrows.length === 1 && e.hp === hp)
   for (let j = 0; j < 17; j++) b.update(dt, still, 0, false)
   assert.ok(events.includes('loose') && e.hp < hp && b.world.arrows[0].stuck)
+}
+{
+  const { b } = duel(1)
+  b.action('heavy', 0)
+  for (let j = 0; j < 40 && !b.world.arcs.length; j++) b.update(dt, still, 0, false)
+  const hit = b.world.arcs[0]
+  assert.ok(hit?.ring)
+  assert.equal(hit.y, ground(hit.x, hit.z))
+  assert.ok(Math.abs(Math.hypot(hit.x - b.hero.x, hit.z - b.hero.z) - 0.96) < 0.001)
+  assert.ok(hit.z < b.hero.z)
+  assert.equal(b.hero.steps, 0)
+  for (let j = 0; j < 55; j++) b.update(dt, { ...still, forward: -1 }, 0, false)
+  assert.ok(b.hero.steps > 0 && b.hero.impactWeight > 0 && b.world.arcs.length === 0)
 }
 {
   const { b, events } = duel(3)

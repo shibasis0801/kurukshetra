@@ -1,3 +1,4 @@
+import { fieldDraws } from './field-draws.js'
 import { preparation } from './preparation.js'
 import { ranks } from './ranks.js'
 import rankKernel from './ranks.wasm'
@@ -119,6 +120,10 @@ export function world(canvas) {
     trails = new T.Scene(),
     cam = new T.PerspectiveCamera(54, 1, 0.056, 880),
     light = new T.OrthographicCamera(-22, 22, 22, -22, 1, 312)
+  // Every mesh in these three scenes uses identity transforms. Their vertices
+  // are positioned in world space by the per-instance and skeleton shaders.
+  const casters = new T.Scene()
+  scene.matrixWorldAutoUpdate = trails.matrixWorldAutoUpdate = casters.matrixWorldAutoUpdate = false
   const sparks = embers(scene),
     ribbons = streaks(scene)
   const mapSide = mobile ? 768 : 1536
@@ -270,7 +275,12 @@ export function world(canvas) {
   function scale() {
     const a = cam.aspect,
       maxWidth = quality === 'ultra' ? 3360 : mobile ? 1392 : 2560
-    const x = min(display.x, resolution, maxWidth, Math.round(Math.sqrt(maxWidth * maxWidth * 0.625 * a)))
+    const x = min(
+      display.x,
+      resolution,
+      maxWidth,
+      Math.round(Math.sqrt(maxWidth * maxWidth * 0.625 * a)),
+    )
     raw.set(x, Math.round(x / a))
     color.setSize(raw.x, raw.y)
   }
@@ -386,7 +396,13 @@ export function world(canvas) {
       if (closed) for (const m of mats) m.side = T.FrontSide
       matrices.set(type, mats)
     }
-    template = { key, k: kind, d, model, mats }
+    let reach = 0
+    if (!person.has(kind) && kind !== 'far') {
+      if (!model.boundingSphere) model.computeBoundingSphere()
+      const bounds = model.boundingSphere
+      reach = bounds.center.length() + bounds.radius + (kind === 'tree' ? 2 : 1.25)
+    }
+    template = { key, k: kind, d, model, mats, reach }
     templates.set(key, template)
     return template
   }
@@ -459,7 +475,10 @@ export function world(canvas) {
       // Preserve the original vertex streams, including facial expressions,
       // grip bones, tangents and garment detail. Only the index buffer differs.
       const g = model.model
-      if (g.attributes.position.count !== replacement.vertices || g.index.count !== replacement.original)
+      if (
+        g.attributes.position.count !== replacement.vertices ||
+        g.index.count !== replacement.original
+      )
         return model
       const alt = new T.InstancedBufferGeometry()
       Object.assign(alt.attributes, g.attributes)
@@ -508,6 +527,11 @@ export function world(canvas) {
   const proxy = { ...get('guard', 2), mats: get('guard', 1).mats }
   const hiddenCasters = instance(proxy, 384, true)
   dynamic.push(hiddenCasters)
+  const props = fieldDraws((...args) => {
+    const b = instance(...args)
+    b.attr.setUsage(T.DynamicDrawUsage)
+    return b
+  }, capacity)
   const cellPool = new Map()
   const rankBatches = []
   let ranker,
@@ -568,12 +592,14 @@ export function world(canvas) {
   }
   function index() {
     actors.length = 0
+    props.reset()
     compact = ranker?.index(world.entries) || false
     if (!compact) for (const b of rankBatches) if (b) b.visible = b.m.visible = false
     for (const c of cells) {
       c.b.m.visible = c.b.visible = false
       c.b.n = 0
       c.reset = true
+      c.entries.length = 0
     }
     cells.length = 0
     for (const e of world.entries) {
@@ -590,7 +616,7 @@ export function world(canvas) {
       let c = cellPool.get(key)
       if (!c) {
         const b = instance(get(k, 0), 16)
-        c = { b, k, reset: true, bounds: new T.Box3() }
+        c = { b, k, reset: true, entries: [], bounds: new T.Box3() }
         cellPool.set(key, c)
       }
       const b = c.b
@@ -600,6 +626,7 @@ export function world(canvas) {
         c.left = c.right = e.x
         c.near = c.far = e.z
       }
+      if (!person.has(k)) c.entries.push(e)
       c.left = min(c.left, e.x)
       c.right = max(c.right, e.x)
       c.near = min(c.near, e.z)
@@ -635,7 +662,12 @@ export function world(canvas) {
     drawFrame++
     cam.updateMatrixWorld()
     cam.getWorldDirection(dir)
-    if (indexed !== world || reindex || world.settled !== settled || entryCount !== world.entries.length)
+    if (
+      indexed !== world ||
+      reindex ||
+      world.settled !== settled ||
+      entryCount !== world.entries.length
+    )
       index()
     const eye = cam.position,
       hi = eye.y > 35,
@@ -643,6 +675,7 @@ export function world(canvas) {
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
     const lod = quality === 'fast' ? 0.68 : quality === 'photo' ? 1.24 : mobile ? 0.75 : 1
     moving.length = 0
+    props.begin()
     for (const c of cells) {
       const { b, k, radius: r } = c
       if (compact && (k === 'guard' || k === 'carrier')) {
@@ -658,12 +691,18 @@ export function world(canvas) {
       const dd = Math.max(d - r * 0.19, d * 0.7) / lod
       const model = level(k, dd, false)
       if (!model) continue
+      const order = dd < 18 ? 0 : dd < 46 ? 2 : 3
+      if (c.entries.length) {
+        props.add(c, model, order, frustum.planes)
+        continue
+      }
       b.m.geometry = b.geom = variant(b, model)
-      b.m.renderOrder = dd < 18 ? 0 : dd < 46 ? 2 : 3
+      b.m.renderOrder = order
       b.m.material = model.mats[0]
       b.geom.instanceCount = b.n
       b.visible = b.m.visible = true
     }
+    props.finish()
     if (compact) showRanks(eye, far, lod)
     for (const b of dynamic) b.n = 0
     for (const e of actors) {
@@ -808,8 +847,10 @@ export function world(canvas) {
       target = wide ? broad : rt
     const pitch = (2 * radius) / target.width
     center.copy(cam.position).addScaledVector(dir, wide ? 13 : 5)
-    if (wide && !broadDirty && center.distanceToSquared(lastCenter) < 36 ** 2) return
+    // The cached centre lies on the ground even when the eye is high above
+    // the armies. Compare like coordinates, or tactical view redraws every frame.
     center.y = ground(center.x, center.z)
+    if (wide && !broadDirty && center.distanceToSquared(lastCenter) < 36 ** 2) return
     if (wide) {
       lastCenter.copy(center)
       broadDirty = false
@@ -832,8 +873,6 @@ export function world(canvas) {
       light.projectionMatrix,
       light.matrixWorldInverse,
     )
-    sky.visible = soil.visible = sparks.mesh.visible = ribbons.mesh.visible = false
-    for (const b of all) b.m.visible = false
     buckets.length = 0
     for (const c of cells) {
       const k = c.k
@@ -849,26 +888,28 @@ export function world(canvas) {
     if (!wide)
       for (const b of dynamic) {
         if (!b.n || (b.d > 1 && b !== hiddenCasters)) continue
-        shadowBucket(b, b.d === 0 ? combatMesh(get('guard', 1), b.k.startsWith('hero') ? 0 : 12) : proxy)
+        shadowBucket(
+          b,
+          b.d === 0 ? combatMesh(get('guard', 1), b.k.startsWith('hero') ? 0 : 12) : proxy,
+        )
       }
     gl.setRenderTarget(target)
-    gl.render(scene, light)
+    gl.render(casters, light)
     gl.setRenderTarget(null)
-    sky.visible = soil.visible = true
-    for (const b of buckets) {
-      b.m.geometry = b.geom
-      b.m.material = b.main
-    }
-    for (const b of all) b.m.visible = b.visible
+    for (const mesh of buckets) mesh.visible = false
   }
   function shadowBucket(b, model) {
-    b.main = b.m.material
     const g = variant(b, model)
     g.instanceCount = b.n
-    b.m.geometry = g
-    b.m.material = model.mats[1]
-    b.m.visible = true
-    buckets.push(b)
+    if (!b.shadow) {
+      b.shadow = new T.Mesh(g, model.mats[1])
+      b.shadow.frustumCulled = false
+      casters.add(b.shadow)
+    }
+    b.shadow.geometry = g
+    b.shadow.material = model.mats[1]
+    b.shadow.visible = true
+    buckets.push(b.shadow)
   }
 
   function change(act, veil = false) {
@@ -955,12 +996,12 @@ export function world(canvas) {
     uniforms.pressure.value = world.pressure || 0
     batch(t)
     meter?.boundary('batch')
-    if (!portrait) contact.update(t, cam.position, moving, dirty)
+    if (!portrait) contact.update(t, cam.position, moving, dirty, world.player)
     meter?.boundary('feet', 'shadows')
     shadows(true, sun)
     if (cam.position.y < 37) shadows(false, sun)
     meter?.boundary('shadows')
-    sparks.draw(world, cam.position, t, raw.y)
+    sparks.draw(world, cam.position, t, raw.y, contact.prints)
     ribbons.draw(world, cam.position)
     dirty = false
     if (portrait) {
@@ -1077,6 +1118,7 @@ export function world(canvas) {
         terrainMultiDraw: !!soil.isBatchedMesh,
         ranks: compact ? { ...ranker.report } : null,
         cells: cells.length,
+        scenery: { ...props.report },
         shaders: gl.info.programs.length,
         prewarmed,
         hdr:

@@ -252,6 +252,10 @@ try {
     if (quality === 'ultra') await page.waitForFunction(() => window.game.report().hd === 4)
     const measured = []
     const diag = (await report()).diagnostics
+    if (diag.scenery || !remote) {
+      assert.ok(diag.scenery?.visible > 0 && diag.scenery.visible <= diag.scenery.tested)
+      assert.ok(diag.scenery.draws <= diag.scenery.cells)
+    }
     if (legacy) {
       assert.equal(diag.preparation.meshes, 0)
       assert.equal(diag.terrainMultiDraw, false)

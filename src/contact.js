@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { cos, sin, abs, min, max, clamp } from './base.js'
 import { actionPose as A } from './choreography.js'
+import { scuffs } from './scuffs.js'
 import { footAt } from './rig.js'
 
 // A small local occlusion map for the gaps that a distant sun shadow cannot
@@ -13,7 +14,10 @@ export function contacts() {
   const map = new T.DataTexture(grid, size, size, T.RedFormat)
   map.magFilter = map.minFilter = T.LinearFilter
   const area = new T.Vector3(0, 0, 1 / (radius * 2))
-  let last = -1
+  const marks = scuffs()
+  let last = -1,
+    player,
+    step = 0
   function shade(x, z, w, d, alpha) {
     if (alpha < 0.012) return
     const sx = x * density,
@@ -32,7 +36,13 @@ export function contacts() {
       }
     }
   }
-  function update(time, eye, moving, force = false) {
+  function update(time, eye, moving, force = false, hero) {
+    if (hero !== player) {
+      player = hero
+      marks.reset()
+      step = 0
+      force = true
+    }
     if (!force && time - last < 1 / 52) return
     last = time
     area.set(
@@ -63,6 +73,10 @@ export function contacts() {
       shade(x, z, 0.59 * size, 0.52 * size, 0.32 * fade)
       const s = sin(a) * size,
         c = cos(a) * size
+      let lowest = Infinity,
+        soleX = 0,
+        soleZ = 0,
+        planted = 0
       for (let side = 0; side <= 1; side++) {
         const foot = footAt(time, k, e.data[11], e.data[5], side)
         if (!foot) continue
@@ -82,11 +96,22 @@ export function contacts() {
         const strength = clamp(1 - 6.8 * fy) * fade
         const tx = x + c * fx + s * fz,
           tz = z + c * fz - s * fx
+        if (e === hero && fy < lowest) {
+          lowest = fy
+          soleX = tx + area.x
+          soleZ = tz + area.y
+          planted = side
+        }
         shade(tx, tz, 0.225, 0.225, 0.55 * strength)
         shade(tx, tz, 0.102, 0.112, 0.62 * strength)
       }
+      if (e === hero && hero.steps > step && lowest < 0.16) {
+        marks.plant(time, soleX, e.y, soleZ, a, hero.impactWeight, planted)
+        step = hero.steps
+      }
     }
+    marks.stamp(time, area, shade)
     map.needsUpdate = true
   }
-  return { map, area, update }
+  return { map, area, update, prints: marks.prints }
 }

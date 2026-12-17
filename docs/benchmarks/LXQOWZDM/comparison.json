@@ -1,0 +1,856 @@
+{
+  "device": "Apple M1 Pro",
+  "viewport": [
+    2560,
+    1440
+  ],
+  "durationMs": 5000,
+  "command": "node tools/check.mjs bench fast uncapped monitor speakerless sweep",
+  "before": {
+    "game": "main-WSQCNSHU.js",
+    "sweeps": [
+      {
+        "scene": 0,
+        "state": "play",
+        "landscape": [
+          2560,
+          1440,
+          false
+        ],
+        "audio": {
+          "state": "running",
+          "decoded": 16,
+          "expected": 16,
+          "peak": 47,
+          "calls": [
+            "Bhishma",
+            "Panchajanya",
+            "Devadatta",
+            "Paundra",
+            "Anantavijaya"
+          ],
+          "spatial": 1,
+          "voices": 25,
+          "score": true,
+          "reduction": -0.0084048667922616
+        },
+        "sight": false,
+        "stamina": 0.10539999999994798,
+        "parries": 0,
+        "active": 3,
+        "incoming": 0,
+        "distance": 5.164956661094565,
+        "airborne": 0,
+        "draw": 0,
+        "age": 9.11,
+        "ms": 974,
+        "fighter": "Arjuna",
+        "hp": 104,
+        "won": 1,
+        "phase": "battle",
+        "truce": 0,
+        "moon": 0,
+        "lastCall": false,
+        "rescued": 0,
+        "render": [
+          1920,
+          1080
+        ],
+        "reconstruction": [
+          1920,
+          1080
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "quality": "fast",
+        "hd": 4,
+        "diagnostics": {
+          "format": "ASTC 6x6",
+          "materialMiB": 64.34,
+          "cost": {
+            "guard": 151532,
+            "far": 111186,
+            "carrier": 49621,
+            "hero0": 31800,
+            "standard": 12394,
+            "elephant": 49184,
+            "horse": 175902,
+            "wagon": 17664,
+            "tree": 20728,
+            "rock": 13472,
+            "tuft": 19550,
+            "pot": 3736,
+            "wicker": 272,
+            "brass": 346,
+            "bowl": 346,
+            "fruit": 1730,
+            "team": 30748,
+            "krishna": 41478
+          },
+          "ambientPass": false,
+          "estimatedTextureMiB": 205.46,
+          "preparation": {
+            "maps": 3,
+            "meshes": 11
+          },
+          "terrainMultiDraw": true,
+          "ranks": {
+            "indexed": 9772,
+            "visible": 1871,
+            "uploads": 1,
+            "groups": 2
+          },
+          "cells": 619,
+          "shaders": 78,
+          "prewarmed": 78,
+          "hdr": "R11G11B10F",
+          "msaa": 4,
+          "motion": null,
+          "geometries": 89,
+          "actors": 665
+        },
+        "objects": 28089,
+        "loc": [
+          -1.33,
+          2.67,
+          1.95
+        ],
+        "tri": 1009781,
+        "calls": 105,
+        "fps": 232.7,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+        "frames": 1163,
+        "flushedFps": 216,
+        "leadingDrain": 6.3,
+        "trailingDrain": 387.5,
+        "medianMs": 4.1,
+        "p95Ms": 8.5,
+        "p99Ms": 10.2,
+        "worstMs": 17.1,
+        "long": [
+          [
+            525,
+            "frame"
+          ]
+        ],
+        "over33": 0,
+        "over50": 0,
+        "gates": {
+          "playable": true,
+          "tail": false,
+          "jitter": false,
+          "noStall": true,
+          "noNewShaders": true,
+          "textureBudget": true
+        }
+      },
+      {
+        "scene": 1,
+        "state": "play",
+        "landscape": [
+          2560,
+          1440,
+          false
+        ],
+        "audio": {
+          "state": "running",
+          "decoded": 16,
+          "expected": 16,
+          "peak": 57,
+          "calls": [],
+          "spatial": 9,
+          "voices": 22,
+          "score": true,
+          "reduction": -0.3568364381790161
+        },
+        "sight": false,
+        "stamina": 3.6250000000000004,
+        "parries": 0,
+        "active": 3,
+        "incoming": 0,
+        "distance": 5.776068947780096,
+        "airborne": 0,
+        "draw": 0,
+        "age": 8.25,
+        "ms": 974,
+        "fighter": "Arjuna",
+        "hp": 104,
+        "won": 0,
+        "phase": "battle",
+        "truce": 0,
+        "moon": 0,
+        "lastCall": false,
+        "rescued": 0,
+        "render": [
+          1920,
+          1080
+        ],
+        "reconstruction": [
+          1920,
+          1080
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "quality": "fast",
+        "hd": 4,
+        "diagnostics": {
+          "format": "ASTC 6x6",
+          "materialMiB": 64.34,
+          "cost": {
+            "guard": 218529,
+            "far": 83700,
+            "carrier": 14367,
+            "hero0": 31800,
+            "standard": 12394,
+            "elephant": 8760,
+            "horse": 31110,
+            "wagon": 6072,
+            "tree": 19076,
+            "rock": 13472,
+            "tuft": 19550,
+            "pot": 456,
+            "wicker": 272,
+            "brass": 346,
+            "bowl": 346,
+            "fruit": 1730,
+            "disc": 14364,
+            "kit": 15276,
+            "rest-elephant": 9994,
+            "rest-horse": 25434,
+            "ruin": 10912,
+            "crack": 1868,
+            "wheel": 5784,
+            "pyre": 6864
+          },
+          "ambientPass": false,
+          "estimatedTextureMiB": 205.46,
+          "preparation": {
+            "maps": 3,
+            "meshes": 11
+          },
+          "terrainMultiDraw": true,
+          "ranks": {
+            "indexed": 8539,
+            "visible": 1470,
+            "uploads": 0,
+            "groups": 6
+          },
+          "cells": 734,
+          "shaders": 78,
+          "prewarmed": 78,
+          "hdr": "R11G11B10F",
+          "msaa": 4,
+          "motion": null,
+          "geometries": 89,
+          "actors": 345
+        },
+        "objects": 28380,
+        "loc": [
+          -0.97,
+          2.66,
+          1.77
+        ],
+        "tri": 833720,
+        "calls": 134,
+        "fps": 207.6,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+        "frames": 1038,
+        "flushedFps": 193.4,
+        "leadingDrain": 10.9,
+        "trailingDrain": 368.2,
+        "medianMs": 5.2,
+        "p95Ms": 8.1,
+        "p99Ms": 10.1,
+        "worstMs": 12.6,
+        "long": [
+          [
+            504,
+            "frame"
+          ]
+        ],
+        "over33": 0,
+        "over50": 0,
+        "gates": {
+          "playable": true,
+          "tail": false,
+          "jitter": false,
+          "noStall": true,
+          "noNewShaders": true,
+          "textureBudget": true
+        }
+      },
+      {
+        "scene": 2,
+        "state": "play",
+        "landscape": [
+          2560,
+          1440,
+          false
+        ],
+        "audio": {
+          "state": "running",
+          "decoded": 16,
+          "expected": 16,
+          "peak": 78,
+          "calls": [],
+          "spatial": 4,
+          "voices": 22,
+          "score": true,
+          "reduction": -0.15188321471214294
+        },
+        "sight": false,
+        "stamina": 3.1882000000001076,
+        "parries": 0,
+        "active": 3,
+        "incoming": 0,
+        "distance": 5.992628935659849,
+        "airborne": 0,
+        "draw": 0,
+        "age": 8.23,
+        "ms": 974,
+        "fighter": "Arjuna",
+        "hp": 104,
+        "won": 0,
+        "phase": "battle",
+        "truce": 0,
+        "moon": 0,
+        "lastCall": false,
+        "rescued": 0,
+        "render": [
+          1920,
+          1080
+        ],
+        "reconstruction": [
+          1920,
+          1080
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "quality": "fast",
+        "hd": 4,
+        "diagnostics": {
+          "format": "ASTC 6x6",
+          "materialMiB": 64.34,
+          "cost": {
+            "guard": 208284,
+            "far": 53568,
+            "carrier": 28501,
+            "hero0": 31800,
+            "standard": 12394,
+            "wagon": 1656,
+            "tree": 20728,
+            "rock": 13472,
+            "tuft": 19550,
+            "pot": 456,
+            "wicker": 272,
+            "brass": 346,
+            "bowl": 346,
+            "fruit": 1730,
+            "disc": 15876,
+            "kit": 13604,
+            "rest-elephant": 14202,
+            "rest-horse": 37994,
+            "ruin": 14384,
+            "crack": 1868,
+            "wheel": 5784,
+            "pyre": 6864,
+            "cover": 12630
+          },
+          "ambientPass": false,
+          "estimatedTextureMiB": 205.46,
+          "preparation": {
+            "maps": 3,
+            "meshes": 11
+          },
+          "terrainMultiDraw": true,
+          "ranks": {
+            "indexed": 5836,
+            "visible": 955,
+            "uploads": 0,
+            "groups": 4
+          },
+          "cells": 767,
+          "shaders": 78,
+          "prewarmed": 78,
+          "hdr": "R11G11B10F",
+          "msaa": 4,
+          "motion": null,
+          "geometries": 89,
+          "actors": 185
+        },
+        "objects": 27356,
+        "loc": [
+          -0.89,
+          2.65,
+          1.87
+        ],
+        "tri": 768380,
+        "calls": 136,
+        "fps": 225.7,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+        "frames": 1129,
+        "flushedFps": 210.8,
+        "leadingDrain": 9.6,
+        "trailingDrain": 357.7,
+        "medianMs": 4.2,
+        "p95Ms": 6,
+        "p99Ms": 8.6,
+        "worstMs": 10.2,
+        "long": [
+          [
+            466,
+            "frame"
+          ]
+        ],
+        "over33": 0,
+        "over50": 0,
+        "gates": {
+          "playable": true,
+          "tail": false,
+          "jitter": false,
+          "noStall": true,
+          "noNewShaders": true,
+          "textureBudget": true
+        }
+      }
+    ]
+  },
+  "after": {
+    "game": "main-LXQOWZDM.js",
+    "sweeps": [
+      {
+        "scene": 0,
+        "state": "play",
+        "landscape": [
+          2560,
+          1440,
+          false
+        ],
+        "audio": {
+          "state": "running",
+          "decoded": 16,
+          "expected": 16,
+          "peak": 66,
+          "calls": [
+            "Bhishma",
+            "Panchajanya",
+            "Devadatta",
+            "Paundra",
+            "Anantavijaya"
+          ],
+          "spatial": 1,
+          "voices": 25,
+          "score": true,
+          "reduction": -0.11189490556716919
+        },
+        "sight": false,
+        "stamina": 0.13690000000006108,
+        "parries": 0,
+        "active": 3,
+        "incoming": 0,
+        "distance": 5.028650968799334,
+        "airborne": 0,
+        "draw": 0,
+        "age": 9.14,
+        "ms": 960,
+        "fighter": "Arjuna",
+        "hp": 104,
+        "won": 1,
+        "phase": "battle",
+        "truce": 0,
+        "moon": 0,
+        "lastCall": false,
+        "rescued": 0,
+        "render": [
+          1920,
+          1080
+        ],
+        "reconstruction": [
+          1920,
+          1080
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "quality": "fast",
+        "hd": 4,
+        "diagnostics": {
+          "format": "ASTC 6x6",
+          "materialMiB": 64.34,
+          "cost": {
+            "lancer": 14500,
+            "guard": 151532,
+            "far": 111726,
+            "carrier": 49621,
+            "hero0": 31800,
+            "krishna": 41478,
+            "standard": 7056,
+            "elephant": 26156,
+            "horse": 57340,
+            "wagon": 11592,
+            "tree": 19312,
+            "tuft": 4470,
+            "rock": 2784,
+            "wicker": 272,
+            "brass": 346,
+            "bowl": 346,
+            "fruit": 1730,
+            "team": 30748,
+            "pot": 3736
+          },
+          "ambientPass": false,
+          "estimatedTextureMiB": 205.46,
+          "preparation": {
+            "maps": 3,
+            "meshes": 11
+          },
+          "terrainMultiDraw": true,
+          "ranks": {
+            "indexed": 9772,
+            "visible": 1881,
+            "uploads": 1,
+            "groups": 2
+          },
+          "cells": 619,
+          "scenery": {
+            "cells": 62,
+            "tested": 3205,
+            "visible": 857,
+            "draws": 19,
+            "uploads": 1
+          },
+          "shaders": 78,
+          "prewarmed": 78,
+          "hdr": "R11G11B10F",
+          "msaa": 4,
+          "motion": null,
+          "geometries": 89,
+          "actors": 665
+        },
+        "objects": 28089,
+        "loc": [
+          -1.47,
+          2.7,
+          2.03
+        ],
+        "tri": 846889,
+        "calls": 64,
+        "fps": 234.5,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+        "frames": 1173,
+        "flushedFps": 220.1,
+        "leadingDrain": 10.2,
+        "trailingDrain": 330.1,
+        "medianMs": 4,
+        "p95Ms": 8.6,
+        "p99Ms": 10.3,
+        "worstMs": 15.7,
+        "long": [],
+        "over33": 0,
+        "over50": 0,
+        "gates": {
+          "playable": true,
+          "tail": false,
+          "jitter": false,
+          "noStall": true,
+          "noNewShaders": true,
+          "textureBudget": true
+        }
+      },
+      {
+        "scene": 1,
+        "state": "play",
+        "landscape": [
+          2560,
+          1440,
+          false
+        ],
+        "audio": {
+          "state": "running",
+          "decoded": 16,
+          "expected": 16,
+          "peak": 82,
+          "calls": [],
+          "spatial": 9,
+          "voices": 22,
+          "score": true,
+          "reduction": -0.5971664786338806
+        },
+        "sight": false,
+        "stamina": 3.4884999999999384,
+        "parries": 0,
+        "active": 3,
+        "incoming": 0,
+        "distance": 5.938136631688005,
+        "airborne": 0,
+        "draw": 0,
+        "age": 8.23,
+        "ms": 960,
+        "fighter": "Arjuna",
+        "hp": 104,
+        "won": 0,
+        "phase": "battle",
+        "truce": 0,
+        "moon": 0,
+        "lastCall": false,
+        "rescued": 0,
+        "render": [
+          1920,
+          1080
+        ],
+        "reconstruction": [
+          1920,
+          1080
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "quality": "fast",
+        "hd": 4,
+        "diagnostics": {
+          "format": "ASTC 6x6",
+          "materialMiB": 64.34,
+          "cost": {
+            "guard": 218529,
+            "far": 83592,
+            "carrier": 14367,
+            "hero0": 31800,
+            "standard": 7056,
+            "elephant": 6132,
+            "horse": 15860,
+            "wagon": 2760,
+            "tree": 17660,
+            "tuft": 4430,
+            "rock": 2752,
+            "pot": 456,
+            "wicker": 272,
+            "brass": 346,
+            "bowl": 346,
+            "fruit": 1730,
+            "disc": 420,
+            "kit": 1140,
+            "rest-horse": 12874,
+            "rest-elephant": 5786,
+            "ruin": 7440,
+            "pyre": 4992,
+            "wheel": 5784,
+            "crack": 1868
+          },
+          "ambientPass": false,
+          "estimatedTextureMiB": 205.46,
+          "preparation": {
+            "maps": 3,
+            "meshes": 11
+          },
+          "terrainMultiDraw": true,
+          "ranks": {
+            "indexed": 8539,
+            "visible": 1468,
+            "uploads": 0,
+            "groups": 6
+          },
+          "cells": 734,
+          "scenery": {
+            "cells": 91,
+            "tested": 3493,
+            "visible": 849,
+            "draws": 26,
+            "uploads": 1
+          },
+          "shaders": 78,
+          "prewarmed": 78,
+          "hdr": "R11G11B10F",
+          "msaa": 4,
+          "motion": null,
+          "geometries": 89,
+          "actors": 345
+        },
+        "objects": 28380,
+        "loc": [
+          -1,
+          2.66,
+          1.74
+        ],
+        "tri": 730169,
+        "calls": 68,
+        "fps": 210.1,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+        "frames": 1051,
+        "flushedFps": 196.8,
+        "leadingDrain": 11.4,
+        "trailingDrain": 340.8,
+        "medianMs": 5,
+        "p95Ms": 9.2,
+        "p99Ms": 10.9,
+        "worstMs": 13.4,
+        "long": [
+          [
+            608,
+            "frame"
+          ]
+        ],
+        "over33": 0,
+        "over50": 0,
+        "gates": {
+          "playable": true,
+          "tail": false,
+          "jitter": false,
+          "noStall": true,
+          "noNewShaders": true,
+          "textureBudget": true
+        }
+      },
+      {
+        "scene": 2,
+        "state": "play",
+        "landscape": [
+          2560,
+          1440,
+          false
+        ],
+        "audio": {
+          "state": "running",
+          "decoded": 16,
+          "expected": 16,
+          "peak": 58,
+          "calls": [],
+          "spatial": 4,
+          "voices": 22,
+          "score": true,
+          "reduction": -0.07927338778972626
+        },
+        "sight": false,
+        "stamina": 3.249099999999979,
+        "parries": 0,
+        "active": 3,
+        "incoming": 0,
+        "distance": 6.0249098785724255,
+        "airborne": 0,
+        "draw": 0,
+        "age": 8.23,
+        "ms": 960,
+        "fighter": "Arjuna",
+        "hp": 104,
+        "won": 0,
+        "phase": "battle",
+        "truce": 0,
+        "moon": 0,
+        "lastCall": false,
+        "rescued": 0,
+        "render": [
+          1920,
+          1080
+        ],
+        "reconstruction": [
+          1920,
+          1080
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "quality": "fast",
+        "hd": 4,
+        "diagnostics": {
+          "format": "ASTC 6x6",
+          "materialMiB": 64.34,
+          "cost": {
+            "guard": 208284,
+            "far": 53514,
+            "carrier": 28501,
+            "hero0": 31800,
+            "standard": 7056,
+            "wagon": 552,
+            "tree": 19312,
+            "tuft": 4380,
+            "rock": 2720,
+            "pot": 456,
+            "wicker": 272,
+            "brass": 346,
+            "bowl": 346,
+            "fruit": 1730,
+            "disc": 252,
+            "kit": 760,
+            "rest-horse": 19468,
+            "rest-elephant": 7890,
+            "ruin": 9424,
+            "pyre": 4992,
+            "wheel": 5784,
+            "crack": 1868,
+            "cover": 5880
+          },
+          "ambientPass": false,
+          "estimatedTextureMiB": 205.46,
+          "preparation": {
+            "maps": 3,
+            "meshes": 11
+          },
+          "terrainMultiDraw": true,
+          "ranks": {
+            "indexed": 5836,
+            "visible": 954,
+            "uploads": 0,
+            "groups": 4
+          },
+          "cells": 767,
+          "scenery": {
+            "cells": 94,
+            "tested": 3907,
+            "visible": 1030,
+            "draws": 26,
+            "uploads": 2
+          },
+          "shaders": 78,
+          "prewarmed": 78,
+          "hdr": "R11G11B10F",
+          "msaa": 4,
+          "motion": null,
+          "geometries": 89,
+          "actors": 185
+        },
+        "objects": 27356,
+        "loc": [
+          -0.86,
+          2.65,
+          1.88
+        ],
+        "tri": 666856,
+        "calls": 68,
+        "fps": 229.2,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+        "frames": 1146,
+        "flushedFps": 212,
+        "leadingDrain": 10.3,
+        "trailingDrain": 407.7,
+        "medianMs": 4.2,
+        "p95Ms": 9,
+        "p99Ms": 11.6,
+        "worstMs": 16.8,
+        "long": [
+          [
+            589,
+            "frame"
+          ]
+        ],
+        "over33": 0,
+        "over50": 0,
+        "gates": {
+          "playable": true,
+          "tail": false,
+          "jitter": false,
+          "noStall": true,
+          "noNewShaders": true,
+          "textureBudget": true
+        }
+      }
+    ]
+  }
+}

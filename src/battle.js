@@ -200,6 +200,7 @@ export function battle(world, record, emit, restored = null) {
   world.arcs = []
   const hero = actor(restored?.x ?? 0.03, restored?.z ?? 8.31, stats.color, 'hero' + role, stats.body)
   world.player = hero
+  hero.steps = 0
   world.challengers = threats
   hero.previousPose = { mode: A.ready, progress: 0, weight: 0, age: 1, duration: 0.1 }
   hero.hp = restored?.hp || stats.life
@@ -420,7 +421,10 @@ export function battle(world, record, emit, restored = null) {
     if (finish) slow = 0.25
   }
   function shockwave() {
-    world.arcs.push({ x: hero.x, y: hero.y, z: hero.z, age: 0, ring: true })
+    // The mace strikes ahead of the planted foot, along the swing heading.
+    const x = hero.x - 0.96 * sin(hero.yaw),
+      z = hero.z - 0.96 * cos(hero.yaw)
+    world.arcs.push({ x, y: ground(x, z), z, age: 0, ring: true })
   }
   function nextEnemy() {
     let e = null,
@@ -711,7 +715,13 @@ export function battle(world, record, emit, restored = null) {
     const right = vx * cos(turn) - vz * sin(turn)
     const ahead = -vx * sin(turn) - vz * cos(turn)
     const gait =
-      abs(right) > abs(ahead) ? (right < 0 ? A.strafeLeft : A.strafeRight) : ahead < 0 ? A.retreat : A.run
+      abs(right) > abs(ahead)
+        ? right < 0
+          ? A.strafeLeft
+          : A.strafeRight
+        : ahead < 0
+          ? A.retreat
+          : A.run
     const sideDodge = abs(right) > 0.54
     let mode = carried
       ? running
@@ -789,7 +799,11 @@ export function battle(world, record, emit, restored = null) {
       stroke.fired = true
       if (!ended && phase() !== 'truce') impact(stroke)
     }
-    if (running && Math.floor(prevStride * 2) !== Math.floor(stride * 2)) emit('step')
+    if (running && Math.floor(prevStride * 2) !== Math.floor(stride * 2)) {
+      hero.steps++
+      hero.impactWeight = evading ? 1.35 : sprint ? 1.13 : carried ? 0.87 : guard ? 0.51 : 0.72
+      emit('step')
+    }
     if (carried) {
       moveTo(carried, hero.x, hero.z, turn, A.lifted, 0, 0.027 + 0.019 * sin(tau * stride * 2))
       if (distance(hero, safe) < 1.92) drop(true)
@@ -1232,7 +1246,7 @@ export function battle(world, record, emit, restored = null) {
       }
     }
     for (let i = world.arcs.length - 1; i >= 0; i--)
-      if ((world.arcs[i].age += dt) > 0.39) world.arcs.splice(i, 1)
+      if ((world.arcs[i].age += dt) > 0.82) world.arcs.splice(i, 1)
     for (let j = effects.length - 1; j >= 0; j--) {
       const e = effects[j]
       e.life -= dt

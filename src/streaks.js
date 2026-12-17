@@ -1,7 +1,7 @@
 import { jointPoint } from './rig.js'
 import { contact, actionPose as A } from './choreography.js'
 import * as T from 'three'
-import { sin, cos, tau, clamp } from './base.js'
+import { sin, cos, tau, clamp, ground } from './base.js'
 
 // A single streaming mesh for all transient ribbons, sparks and projectile shafts.
 export function streaks(scene) {
@@ -117,21 +117,24 @@ export function streaks(scene) {
       return
     }
     const reverse = k >= A.reverse && k < A.finish
-    trail(actor, k, t, role === 1 ? mace : role === 2 ? spear : reverse ? left : right, 0.79 * intensity)
+    trail(
+      actor,
+      k,
+      t,
+      role === 1 ? mace : role === 2 ? spear : reverse ? left : right,
+      0.79 * intensity,
+    )
     if (role === 3 && ((k >= A.power && k < A.reverse) || k >= A.finish)) trail(actor, k, t, left, 0.57)
   }
   function ribbon(f) {
-    if (!f.ring || i + 42 * 32 > data.array.length) return
+    if (!f.ring || f.age >= 0.39 || i + 42 * 32 > data.array.length) return
     const l = clamp(f.age / 0.39)
     const radius = 0.38 + 3.77 * l
     function vertex(t, w) {
-      const dist = radius - w * 0.24
-      put(
-        f.x - sin(t * tau) * dist,
-        f.y + 0.052 + 0.19 * w,
-        f.z - cos(t * tau) * dist,
-        (1 - l) * 0.51 * (1 - w),
-      )
+      const dist = radius * (1 + 0.06 * sin(t * tau * 7) + 0.038 * cos(t * tau * 11)) - w * 0.24
+      const x = f.x - sin(t * tau) * dist,
+        z = f.z - cos(t * tau) * dist
+      put(x, ground(x, z) + 0.047 + 0.16 * w, z, (1 - l) * (0.19 + 0.095 * cos(t * tau * 8)) * (1 - w))
     }
     color(0.63, 0.359, 0.144)
     for (let j = 0; j < 32; j++) {

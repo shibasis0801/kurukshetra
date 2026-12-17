@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { sin, cos, rng, rgb } from './base.js'
+import { sin, cos, rng, rgb, ground } from './base.js'
 
 // One reusable draw for embers, airborne dust and the champion's light trails.
 export function embers(scene) {
@@ -78,13 +78,59 @@ export function embers(scene) {
     zbuf[offset++] = size
     zbuf[offset++] = a
   }
-  function draw(world, eye, time, height) {
+  function draw(world, eye, time, height, prints) {
     if (last !== world) {
       fires = world.fires
       last = world
     }
     offset = 0
     uniforms.height.value = height
+    // One draw with the existing dust. Negative strengths use the soft,
+    // premultiplied billow shader, so kicked earth occludes instead of glowing.
+    const night = world.act === 1
+    const red = night ? 0.14 : 0.51,
+      green = night ? 0.126 : 0.316,
+      blue = night ? 0.118 : 0.164
+    for (const p of prints) {
+      const age = time - p.at
+      if (age < 0 || age > 0.56) continue
+      const amount = p.force * (1 - age / 0.56)
+      for (let j = 0; j < 3; j++) {
+        const drift = age * (0.31 + 0.21 * j) * p.force,
+          spread = age * (j - 1) * 0.44
+        add(
+          p.x - p.dx * drift + p.dz * spread + age * 0.26,
+          p.y + 0.065 + age * (0.21 + 0.18 * j),
+          p.z - p.dz * drift - p.dx * spread,
+          red,
+          green,
+          blue,
+          0.11 + age * 0.76,
+          -amount * 0.24,
+        )
+      }
+    }
+    for (const ring of world.arcs || []) {
+      const age = ring.age / 0.82
+      for (let j = 0; j < 40; j++) {
+        const a = j * 2.39996,
+          seed = 0.5 + 0.5 * sin(j * 57.87)
+        const d = 0.19 + (1 - Math.exp(-age * 4.2)) * (1.31 + 2.5 * seed)
+        const x = ring.x + cos(a) * d,
+          z = ring.z + sin(a) * d
+        const lift = (0.15 + 0.5 * seed) * sin(Math.PI * age)
+        add(
+          x,
+          ground(x, z) + 0.08 + lift,
+          z,
+          red,
+          green,
+          blue,
+          0.31 + 0.86 * age + 0.25 * seed,
+          -0.55 * (1 - age) ** 2,
+        )
+      }
+    }
     for (const fx of world.effects || []) {
       const [r, g, b] = rgb(fx.color),
         a = Math.min(1, fx.life * 6),

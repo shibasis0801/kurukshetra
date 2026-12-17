@@ -1,8 +1,24 @@
 # Kurukshetra performance and release checks
 
-## C++ and browser rendering on 17 December 2026
+## Scenery and impact pass on 17 December 2026
 
-The [live game](https://kurukshetra.shibasis.dev/) runs `main-LXURHJCM.js` from `a28fd13`. On the M1 Pro, Performance averaged **180–205 FPS** across three 60-second combat tests. The previous release averaged 132–159 in a new run of the same test. **The 120 FPS frame-time target remains open.** The slowest 1% of intervals still exceed 8.33 ms in all three acts.
+Build `main-LXQOWZDM.js` keeps the full shadow caster lists. Each camera view packs visible scenery into a smaller number of draws and reuses the instance data on still frames. Foot contacts and Bhima’s ground strike share the existing shading and dust passes.
+
+The M1 Pro ran the [five-second comparisons](benchmarks/LXQOWZDM/comparison.json) on Chrome with ANGLE Metal, a 2560 × 1440 window and Performance at 1920 × 1080 with 4× MSAA. The two builds used identical uncapped settings. Calls and triangles describe the final sampled view. The camera and simulated combat can reach slightly different positions.
+
+| Act | Draws before → after | Triangles before → after | Mean FPS before → after | p99 ms before → after |
+| --- | ---: | ---: | ---: | ---: |
+| First Morning | 105 → 64 | 1,009,781 → 846,889 | 216.0 → 220.1 | 10.2 → 10.3 |
+| Fourteenth Night | 134 → 68 | 833,720 → 730,169 | 193.4 → 196.8 | 10.1 → 10.9 |
+| Field of Mourning | 136 → 68 | 768,380 → 666,856 | 210.8 → 212.0 | 8.6 → 11.6 |
+
+The average rates moved little. The slowest one percent got worse, particularly in the final act. [Longer combat sweeps](benchmarks/LXQOWZDM/benchmark-fast-uncapped-monitor-sweep.json) recorded 103.1, 92.6 and 58.8 FPS over a minute per act. Rates also dropped markedly in unchanged games on the worker during this session. These results do not establish a sustained improvement or a physical display rate. The 8.33 ms goal remains open.
+
+The checks covered 605,916 scenery comparisons, a stationary camera with zero redundant uploads, footprints, a terrain-aligned mace impact, all four fighters, the scripting fallback, landscape phone and rotated layouts and a 7680 × 4320 still. That still uses a separate export path.
+
+## Earlier C++ and browser rendering on 17 December 2026
+
+The previous release used `main-LXURHJCM.js` from `a28fd13`. On the M1 Pro, Performance averaged **180–205 FPS** across three 60-second combat tests. The previous release averaged 132–159 in a new run of the same test. **The 120 FPS frame-time target remains open.** The slowest 1% of intervals still exceed 8.33 ms in all three acts.
 
 ### Comparing combat runs
 
