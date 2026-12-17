@@ -302,7 +302,7 @@ export function mount(ele, d) {
   return f.geometry()
 }
 function wheel(f, r, d) {
-  f.ring(0, 0, 0, r, 0.062, wood, 0, 0, 0, 0, 56)
+  f.ring(0, 0, 0, r, 0.062, wood, 0, 0, 0, 0, d === 2 ? 48 : 56)
   if (d < 2) {
     f.ring(0, 0, 0, r + 0.044, 0.021, 0x4a3631, 1, 0, 0, 0, 56)
     for (let s of [-1, 1]) f.ring(0, 0, s * 0.047, r - 0.016, 0.019, brass, 1, 0, 0, 0, 56)

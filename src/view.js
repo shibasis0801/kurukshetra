@@ -17,7 +17,7 @@ import { field, units } from './field.js'
 import { vertex, terrainVertex, motionFragment, frag, skyFrag, skyVertex } from './light.js'
 
 function landscape() {
-  const n = 392,
+  const n = 320,
     g = new T.PlaneGeometry(1, 1, n, n),
     p = g.attributes.position
   const edge = (i) => i * 155 + Math.sign(i) * Math.abs(i) ** 5 * 418
@@ -177,6 +177,7 @@ export function world(canvas) {
   sky.renderOrder = 22
   scene.add(sky)
   const soil = new T.Mesh(landscape(), material(terrainVertex, frag, { SOIL: 1 }))
+  soil.renderOrder = 1
   scene.add(soil)
   let world,
     focus = null,
@@ -464,11 +465,17 @@ export function world(canvas) {
     let b = groups.get(t.key)
     if (!b) {
       b = instance(t, t.k === 'far' || t.k === 'guard' ? 768 : t.k.startsWith('hero') ? 2 : 128, true)
+      b.m.renderOrder = b.d - 2
       dynamic.push(b)
       groups.set(t.key, b)
     }
     return b
   }
+  // Reuse the middle-distance skeleton with a 533-triangle silhouette for
+  // animated shadow casters. The visible front ranks keep their full outfits.
+  const proxy = { ...get('guard', 2), mats: get('guard', 1).mats }
+  const hiddenCasters = instance(proxy, 384, true)
+  dynamic.push(hiddenCasters)
   const cellPool = new Map()
   function index() {
     actors.length = 0
@@ -557,6 +564,7 @@ export function world(canvas) {
       const model = level(k, dd, false)
       if (!model) continue
       b.m.geometry = b.geom = variant(b, model)
+      b.m.renderOrder = dd < 18 ? 0 : dd < 46 ? 2 : 3
       b.m.material = model.mats[0]
       b.geom.instanceCount = b.n
       b.visible = b.m.visible = true
@@ -574,7 +582,7 @@ export function world(canvas) {
       bodyBounds.center.set(e.x, e.y + 0.96, e.z)
       const inFrame = frustum.intersectsSphere(bodyBounds)
       if (!inFrame && d > 28) continue
-      const b = actorBatch(inFrame ? level(e.kind, d / lod, true) : get('guard', 1))
+      const b = inFrame ? actorBatch(level(e.kind, d / lod, true)) : hiddenCasters
       capacity(b, b.n + 1)
       const i = b.n++,
         j = i * stride,
@@ -611,7 +619,7 @@ export function world(canvas) {
       moving.push(pair)
     }
     for (const b of dynamic) {
-      b.visible = b.m.visible = b.n > 0
+      b.visible = b.m.visible = b.n > 0 && b !== hiddenCasters
       if (b.ghost) b.ghost.visible = b.visible
       if (!b.n) continue
       b.geom.instanceCount = b.n
@@ -729,8 +737,8 @@ export function world(canvas) {
     }
     if (!wide)
       for (const b of dynamic) {
-        if (!b.n || b.d > 1) continue
-        shadowBucket(b, get('guard', 1))
+        if (!b.n || (b.d > 1 && b !== hiddenCasters)) continue
+        shadowBucket(b, b.d === 0 ? get('guard', 1) : proxy)
       }
     gl.setRenderTarget(target)
     gl.render(scene, light)
@@ -915,6 +923,12 @@ export function world(canvas) {
       // both multisample storage and its resolve. Driver allocations, geometry
       // buffers and browser compositing sit outside this estimate.
       const sizes = surfaceStats()
+      const cost = {}
+      for (const b of all) {
+        if (!b.visible) continue
+        const n = (b.geom.index || b.geom.attributes.position).count / 3
+        cost[b.k] = (cost[b.k] || 0) + b.n * n
+      }
       const rgbBytes = fmt.type === T.HalfFloatType ? 8 : 4
       const pixels = raw.x * raw.y
       const persistent =
@@ -929,6 +943,7 @@ export function world(canvas) {
       const bloom = ((temporal ? display.x * display.y : pixels) * rgbBytes) / 6
       return {
         ...sizes,
+        cost,
         ambientPass: temporal,
         estimatedTextureMiB: +(sizes.materialMiB + (persistent + targets + bloom) / 1048576).toFixed(2),
         cells: cells.length,

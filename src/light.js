@@ -325,9 +325,15 @@ float filtered(highp sampler2DShadow atlas,mat4 projection,vec3 p,float nl){
  if(border>=.5||uv.z<0.||uv.z>1.)return 1.;
  vec2 stepUV=1./vec2(textureSize(atlas,0));
  uv.z-=.00012+(.00042*(1.-nl))/max(nl,.19);
- float value=0.;
- for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)value+=texture(atlas,uv+vec3(vec2(i,j)*stepUV,0.));
- return mix(value/9.,1.,smoothstep(.425,.498,border));
+ // Regroup the 3x3 linear comparison taps into four weighted bilinear
+ // samples. The texel weights along either axis are (1-f, 1, 1, f)/3.
+ vec2 f=fract(uv.xy/stepUV-.5);
+ vec2 center=uv.xy-f*stepUV;
+ vec2 lo=center-stepUV*(1.-f)/(2.-f),hi=center+stepUV*(1.+f/(1.+f));
+ vec2 w=(1.+f)/3.;
+ float row0=mix(texture(atlas,vec3(lo,uv.z)),texture(atlas,vec3(hi.x,lo.y,uv.z)),w.x);
+ float row1=mix(texture(atlas,vec3(lo.x,hi.y,uv.z)),texture(atlas,vec3(hi,uv.z)),w.x);
+ return mix(mix(row0,row1,w.y),1.,smoothstep(.425,.498,border));
 }
 float shade(vec3 p,float nl){
  return min(filtered(shadowMap,lightMatrix,p,nl),filtered(broadMap,broadMatrix,p,nl));
@@ -375,7 +381,7 @@ void main(){
  vec3 n=normalize(N),albedo=base;
  if(!gl_FrontFacing)n=-n;
  float metal=0.,ao=1.,wet=0.,fire=0.;
- #ifdef PERSON
+ #ifdef EXPRESSION
  if(material>10.04&&material<10.08&&dist<3.){
   float lock=st.x*32.+sin(st.y*7.+seed*8.)*.52;
   float fibre=hash(vec2(floor(lock),seed));
