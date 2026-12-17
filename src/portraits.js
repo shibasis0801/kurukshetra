@@ -32,6 +32,16 @@ export function sculpt(g, role, kind) {
         (1 - ramp(0.004, 0.024, abs(y - 1.617))) * (1 - ramp(0.023, 0.047, ax)) * ramp(0.085, 0.119, -z)
       y -= ridge * (role === 1 ? 0.004 : 0.0022)
       z -= ridge * 0.002
+      if (role >= 0 && z < -0.084) {
+        const nose = (1 - ramp(0.005, 0.018, ax)) * ramp(1.555, 1.578, y) * (1 - ramp(1.592, 1.621, y))
+        const wing =
+          ramp(0.003, 0.012, ax) * (1 - ramp(0.013, 0.022, ax)) * (1 - ramp(0.002, 0.014, abs(y - 1.57)))
+        const cheek =
+          ramp(0.024, 0.044, ax) * (1 - ramp(0.059, 0.076, ax)) * (1 - ramp(0.004, 0.023, abs(y - 1.576)))
+        x += Math.sign(x) * wing * [-0.0006, 0.0022, 0.0011, -0.0011][role]
+        z -=
+          nose * [0.0016, -0.0014, 0.0042, 0.001][role] + cheek * [0.0017, 0.0006, 0.0012, 0.0025][role]
+      }
     } else if (role === 1 && ax > 0.13 && y > 0.89) {
       const a = ramp(0.89, 1.08, y) * (1 - ramp(1.32, 1.39, y))
       x += (x - Math.sign(x) * 0.19) * a * 0.235
@@ -50,7 +60,7 @@ export function sculpt(g, role, kind) {
 
 // The extra attributes are present only on close meshes, never on the thousands
 // of simplified instances. Each face unit stores sparse signed displacements.
-export function expressive(g) {
+export function expressive(g, lids = []) {
   const a = new DataView(expression.buffer, expression.byteOffset, expression.length)
   for (const [k, name] of ['blinkDelta', 'cheekDelta', 'mouthDelta'].entries()) {
     const data = new Int8Array(g.attributes.position.count * 3)
@@ -58,11 +68,71 @@ export function expressive(g) {
       const id = a.getUint16(j, true)
       for (let d = 0; d < 3; d++) data[id * 3 + d] = a.getInt8(j + 2 + k * 3 + d)
     }
+    for (const [i, a, b, u] of lids) {
+      for (let j = 0; j < 3; j++)
+        data[i * 3 + j] = Math.round(data[a * 3 + j] * (1 - u) + data[b * 3 + j] * u)
+    }
     g.setAttribute(name, new T.BufferAttribute(data, 3))
   }
   return g
 }
 
+// Indices on the two sculpted eyelid rims in cast.bin, from tear duct to
+// outer canthus. Lash roots and moist lower margin inherit each blink.
+const rims = [
+  [
+    [62, 59, 55, 3, 2, 7, 10, 13],
+    [64, 5230, 50, 7032, 7034, 7036, 36, 33, 30],
+  ],
+  [
+    [7106, 7103, 7099, 7047, 7046, 7051, 7054, 7057],
+    [7108, 12043, 7094, 13821, 13823, 13825, 7080, 7077, 7074],
+  ],
+]
+function eyelids(f, side) {
+  const [top, lower] = rims[side < 0 ? 1 : 0]
+  const jitter = rng(side > 0 ? 340 : 468)
+  f.lids ??= []
+  const along = (ids, u) => {
+    const at = u * (ids.length - 1)
+    const j = Math.min(ids.length - 2, Math.floor(at))
+    const a = ids[j],
+      b = ids[j + 1],
+      t = at - j
+    f.lids.push([start++, a, b, t])
+    return [0, 1, 2].map((d) => f.p[a * 3 + d] * (1 - t) + f.p[b * 3 + d] * t)
+  }
+  let start = f.count
+  f.sheet(
+    24,
+    2,
+    (u, t) => {
+      const [x, y, z] = along(lower, u)
+      return [x, y + t * 0.00048, z - 0.00044 - 0.00039 * sin(t * PI) - 0.00177 * sin(u * PI)]
+    },
+    0xa9725b,
+    8.25,
+  )
+  for (let i = 0; i < 46; i++) {
+    const u = (i + 0.17 + 0.39 * jitter()) / 46
+    const length = 0.00117 + 0.00288 * (0.23 + 0.77 * sin(2.36 * u)) * (0.55 + 0.45 * jitter())
+    const sweep = 0.64 * u - 0.19 + 0.23 * jitter()
+    f.sheet(
+      1,
+      3,
+      (v, t) => {
+        const [x, y, z] = along(top, u)
+        return [
+          x + side * (t * sweep * length + (v - 0.5) * 0.00055 * (1 - 0.92 * t)),
+          y + 0.00012 + length * (t * t * 0.66 - 0.18 * t),
+          z - 0.00018 - length * t,
+        ]
+      },
+      0x271a13,
+      10,
+    )
+  }
+}
 export function portrait(f, kind, role, bodyCount) {
   const woman = kind === 'woman',
     elder = kind === 'elder',
@@ -81,6 +151,7 @@ export function portrait(f, kind, role, bodyCount) {
       f.u[k * 2] = (f.p[k * 3] - x) / 0.0177
       f.u[k * 2 + 1] = (f.p[k * 3 + 1] - ey) / 0.0155
     }
+    if (hero) eyelids(f, i)
     f.ring(0.077 * i, 1.537, -0.014, 0.0146, 0.00205, gold, 1, 0, 0.69 * i, 0, 20)
     if (hero) {
       f.oval(0.077 * i, 1.552, -0.016, 0.006, 0.007, 0.005, gold, 1)

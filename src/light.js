@@ -378,7 +378,7 @@ void main(){
  if(inFront<.998 && hash(floor(gl_FragCoord.xy))>inFront)discard;
  #endif
  float a=max(0.,dot(-V,sun));
- vec3 n=normalize(N),albedo=base;
+ vec3 n=dot(N,N)>.000001?normalize(N):vec3(0.,1.,0.),albedo=base;
  if(!gl_FrontFacing)n=-n;
  float metal=0.,ao=1.,wet=0.,fire=0.;
  #ifdef EXPRESSION
@@ -437,7 +437,17 @@ if(abs(material-4.)<.1){
   float warm=max(1.-smoothstep(.6,1.31,lipLine),smoothstep(.128,.143,-face.z));
   float skinZone=smoothstep(1.467,1.512,face.y)*smoothstep(.05,.1,-face.z);
   albedo*=mix(vec3(1.),vec3(1.065,.86,.85),skinZone*(.56*warm+.24*eyeSocket));
-  albedo*=1.-skinZone*.25*eyeSocket;
+  albedo*=1.-skinZone*.24*eyeSocket;
+  // Sparse pigment and fine creases. Fade sub-pixel folds into the skin.
+  float ageTone=role==3.?1.:role==2.?.72:role==4.?.41:.27;
+  float cheek=smoothstep(.014,.036,face.x)*(1.-smoothstep(.042,.068,face.x));
+  float motes=noise(face.xy*977.+seed*101.);
+  float mottle=noise(face.xy*124.+face.z*57.)-.5;
+  float line=face.y-1.592+.003*cos(face.x*95.)+.012*(face.x-.035);
+  float crease=exp(-abs(line+.00056*mottle)*1320.)+.51*exp(-abs(line+.0024)*1060.);
+  float fold=abs(face.x-.0175-.366*(1.568-face.y)+.001*sin(face.y*212.));
+  float smile=exp(-fold*710.)*(1.-smoothstep(.004,.022,abs(face.y-1.556)));
+  albedo*=1.+skinZone*(mottle*.096*cheek-(.10+.18*ageTone)*micro*(cheek*crease+smile+.61*cheek*smoothstep(.824,.93,motes)));
   float stubble=hash(floor(vec2(face.x-face.z*.6,face.y)*2110.));
   n=mapped(n,q,vec2(pores,stubble-.5)*micro*.18);
   wet=(.056+.065*warm+.039*eyeSocket)*skinZone*pow(sat(dot(n,normalize(V+vec3(-.27,.62,.31)))),66.);
@@ -493,9 +503,13 @@ if(abs(material-8.)<.1){
  float corner=smoothstep(.445,.78,abs(st.x));
  albedo*=mix(vec3(1.),vec3(.75,.323,.24),corner);
  albedo*=.795-.51*smoothstep(-.2,.27,st.y);
- vec3 glint=normalize(V+normalize(vec3(-.583,.41,.71)));
+ vec3 glint=normalize(V+normalize(mix(sun,vec3(-.583,.41,.71),.77)));
  wet=.62*pow(sat(dot(n,glint)),397.);
  wet+=.56*(1.-smoothstep(.018,.061,length(eye-vec2(.109,.082))))+.19*(1.-smoothstep(.011,.035,length(eye+vec2(.123,.071))));
+}
+if(abs(material-8.25)<.04){
+  wet=.128*pow(sat(dot(V,n)),3.)+.094*sin(3.14159265*st.y)*sin(3.14159265*st.x);
+  albedo*=.64;
 }
 if(abs(material-10.)<.1){
  float x=st.x+.029*sin(st.y*11.+st.x*3.);
@@ -563,7 +577,13 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
    albedo=tex.rgb*vec3(1.28,.968,.71);
  }
  #endif
- if(abs(material-19.25)<.02){albedo*=.528+.795*texture2D(linenMap,st*vec2(4.,.63)).r;}
+ if(abs(material-19.25)<.02){
+   vec2 uv=st*vec2(5.,.5);
+   vec3 thread=texture2D(linenMap,uv).rgb;
+   float fold=sin(11.*st.y+1.9*sin(st.x*29.));
+   albedo*=(.56+.76*thread)*(.99+.067*fold);
+   n=mapped(n,uv,(thread.rg-.5)*.3+vec2(0.,.054*fold));
+ }
  if(material>15.1&&material<19.1){
    albedo=texture2D(goodsMap,st).rgb;
    n=mapped(n,st,(texture2D(goodsNormal,st).rg-.5)*.88);
@@ -604,7 +624,6 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
    albedo*=.938+.159*noise(hide*13.)-.15*smoothstep(.3,1.1,origin.y+1.28-place.y);
  }
  #ifdef FLAMES
- #ifdef FLAMES
  if(material==14.){
    float up=st.y;
    vec2 q=vec2(st.x*4.+seed*19.,up*4.-time*3.3);
@@ -615,7 +634,6 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
    albedo=vec3(.717,.12,.027);
  }
  #endif
- #endif
  #ifndef HUMAN
  if(dist<55.){
   vec2 buv=vec2(place.x+.36*place.z,place.y-.736*place.z);
@@ -625,6 +643,20 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
   n=mapped(n,buv*.42,reach*.18*bump.xy*(.29+.71*step(4.5,material)));
   albedo*=1.+reach*(detail-.886)*.471;
   if(abs(material-2.)<.1||abs(material-3.)<.1)albedo*=1.+reach*.039*sin(st.x*1572.)*sin(st.y*1082.);
+ }
+ #endif
+ #ifdef EXPRESSION
+ // Dust settles in raised seams and ash catches on upturned surfaces. Sample
+ // in bind space so marks follow the armour even through a weapon swing.
+ if(act>.5 && (metal>.5||material==2.||material==4.||material>=19.25)){
+   vec2 at=vec2(bind.x+.614*bind.z,bind.y-.43*bind.z)+vec2(seed*12.,seed);
+   float grains=texture2D(detailMap,at*1.74).r;
+   float patinaMask=noise(7.1*at+.92*grains)*.68+grains*.32;
+   float low=1.-smoothstep(.076,.57,bind.y);
+   float soot=(.27+.38*mourning)*smoothstep(.44,.81,patinaMask+.12*n.y+.21*low);
+   soot*=1.-.62*smoothstep(1.38,1.56,bind.y);
+   metal*=1.-soot;
+   albedo=mix(albedo,vec3(.189,.129,.096)*(.68+.68*grains),soot);
  }
  #endif
  ao=.692+.308*smoothstep(0.,.411,place.y-origin.y);
@@ -650,10 +682,10 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
  float surface=sat(dot(n,V));
  float attenuation=1.-night*.68;
  if(abs(material-4.)<.1){
-    vec3 wrap=vec3(.49,.21,.084);vec3 scatter=clamp((nl+wrap)/(1.+wrap),0.,1.)*sh;
+    vec3 wrap=vec3(.42,.155,.068);vec3 scatter=clamp((nl+wrap)/(1.+wrap),0.,1.)*sh;
     float inner=sat(1.-abs(dot(n,V)));
     c=albedo*(sky*(.76+.22*n.y)+direct*mix(vec3(lum),scatter,.6)*.92);
-    c+=albedo*(.13+lightWrap*(.125+.67*closeup))*vec3(1.,.911,.863)*attenuation;
+    c+=albedo*(.086+lightWrap*(.139+.72*closeup))*vec3(1.,.911,.863)*attenuation;
     c+=vec3(.086,.016,.006)*inner*inner*sat(-nl)*attenuation;
     c+=vec3(1.,.914,.853)*(.106*pow(sat(dot(n,normalize(V+key))),34.)*closeup+.043*surface*pow(lightWrap,4.))*attenuation;
     c*=1.-.21*(1.-smoothstep(1.44,1.53,bind.y))*smoothstep(1.37,1.44,bind.y);

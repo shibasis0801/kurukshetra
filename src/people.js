@@ -386,7 +386,7 @@ export function human(kind, d) {
       )
     }
   }
-  return !d ? expressive(f.geometry(true)) : f.geometry()
+  return !d ? expressive(f.geometry(true), f.lids) : f.geometry()
 }
 export function distantPerson() {
   const f = new Form(3)

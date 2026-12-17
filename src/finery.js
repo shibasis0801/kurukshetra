@@ -36,7 +36,8 @@ export function diadem(f, kind, role) {
     const r = (1 - 0.92 * t ** 1.62) * (0.099 + (0.0025 + 0.003 * t) * cos(a * 24))
     return [r * sin(a), 1.664 + (top - 1.664) * t + 0.017 * cos(a) * (t - 1), -0.021 + r * 1.207 * cos(a)]
   }
-  f.sheet(steps, hero ? 26 : 8, dome, small ? 0x775138 : b, 6)
+  if (role === 3) f.oval(0, 1.711, -0.015, 0.092, 0.056, 0.112, 0x155548, 19.25, 0, 0, 0.016, 36)
+  else f.sheet(steps, hero ? 26 : 8, dome, small ? 0x775138 : b, 6)
   // The lower diadem dips toward the ears but clears both eyebrows.
   f.sheet(
     steps,
@@ -83,12 +84,13 @@ export function diadem(f, kind, role) {
         6,
         (u, v) => {
           let a = u * tau
-          const r = 0.107 - 0.003 * layer + 0.004 * sin(PI * v)
+          const r =
+            0.108 - 0.003 * layer + 0.004 * sin(PI * v) + 0.00132 * cos(9 * a + 0.4 * layer + v * 1.1)
           return [
             r * sin(a),
             1.65 +
               0.014 * layer +
-              0.025 * v -
+              0.033 * v -
               0.014 * cos(a) +
               0.014 * (layer % 2 ? 1 : -1) * sin(a + 0.4),
             -0.015 + 1.241 * r * cos(a),
@@ -96,6 +98,23 @@ export function diadem(f, kind, role) {
         },
         layer % 2 ? 0x12675b : 0x235747,
         19.25,
+      )
+    }
+    for (let i = 0; i < 23; i++) {
+      const angle = (i * tau) / 23
+      f.oval(
+        0.019 * sin(angle),
+        1.694 + 0.023 * cos(angle),
+        -0.163,
+        0.0026,
+        0.0029,
+        0.0024,
+        0xffcf74,
+        1,
+        0,
+        0,
+        0,
+        7,
       )
     }
     f.oval(0, 1.694, -0.156, 0.024, 0.026, 0.006, g, 1)

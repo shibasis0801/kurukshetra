@@ -236,6 +236,7 @@ export function world(canvas) {
    float z=texture2D(zMap,st).r;
    float mask=smoothstep(.968,.984,z);
    if(mask>.001){
+     if(any(isnan(c))||any(isinf(c)))c=vec3(0.);
      vec3 light=c;
      float w=1.;
      vec2 disc=vec2(1.,0.);
@@ -244,6 +245,7 @@ export function world(canvas) {
        vec2 pt=st+pixel*disc*sqrt(float(i)+.5)*mask;
        float k=smoothstep(.963,.975,texture2D(zMap,pt).r);
        vec3 b=texture2D(frame,pt).rgb;
+       if(any(isnan(b))||any(isinf(b)))continue;
        light+=b*k;
        w+=k;
      }
