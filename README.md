@@ -46,9 +46,9 @@ Open [the loopback preview](http://127.0.0.1:4178/). The preview reloads after a
 
 ### Native code and mesh data
 
-The normal build bundles the checked-in C++17 WebAssembly module. Three.js draws the world. The module compacts visible soldiers into ten groups and tracks which instance buffers actually changed. Gameplay and saves stay in JavaScript. Unsupported browsers use the existing grid of soldier groups. A short-lived web worker prepares the three ground contact maps and decodes extra index buffers for combat. Full meshes and a synchronous contact map generator remain available if the worker fails.
+The normal build bundles the checked-in C++23 WebAssembly module. Three.js draws the world. The module compacts visible soldiers into ten groups and tracks which instance buffers actually changed. Gameplay and saves stay in JavaScript. Unsupported browsers use the existing grid of soldier groups. A short-lived web worker prepares the three ground contact maps and decodes extra index buffers for combat. Full meshes and a synchronous contact map generator remain available if the worker fails.
 
-To change native code, point `WASM_LLVM_BIN` to a directory containing `clang++` with the WebAssembly target and `wasm-ld`. Otherwise the script asks Emscripten for its LLVM directory. Regenerate the mesh data when changing the source people, their baked meshes or vertex order.
+The C++17, C++23 and C++26 modes of the same Clang 24 toolchain produced identical bytes for this kernel. C++23 is the source baseline. To change native code, point `WASM_LLVM_BIN` to a directory containing `clang++` with the WebAssembly target and `wasm-ld`. Otherwise the script asks Emscripten for its LLVM directory. Regenerate the mesh data when changing the source people, their baked meshes or vertex order.
 
 ```sh
 npm run native

@@ -14,7 +14,7 @@ try {
     join(llvm, 'clang++'),
     [
       '--target=wasm32',
-      '-std=c++17',
+      '-std=c++23',
       '-O3',
       '-msimd128',
       '-nostdlib',
