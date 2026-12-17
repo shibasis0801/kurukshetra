@@ -1,8 +1,48 @@
 # Kurukshetra performance and release checks
 
+## M1 Pro results on 17 December 2026
+
+The [public build](https://kurukshetra.shibasis.dev/) uses `main-ZFUT2MAE.js` from `29f2139`. Performance averaged above 120 FPS in each 60-second window. **The sustained 120 FPS target remains open.** No Performance run met the 8.33 ms p99 budget.
+
+### Moving combat
+
+Chrome 159.0.8154.59 used ANGLE Metal on the M1 Pro with a 2560 × 1440 viewport. Performance rendered at 1920 × 1080 with four MSAA samples. Adaptive sampled 2176 × 1224 and reconstructed to 2560 × 1440. Both used ASTC 6×6 materials. The 60-second test steered Arjuna through combat using movement, defence and attacks while sweeping the view at 180 degrees per second. The five-second Adaptive tests used a shorter movement and strike sequence. Treat them as spot checks.
+
+| Preset | Act | Seconds | Intervals | FPS | Median ms | p95 ms | p99 ms | Worst ms | Over 33 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Performance | First Morning | 60 | 8614 | 142.1 | 7 | 10.2 | 13.1 | 19.9 | 0 |
+| Performance | Fourteenth Night | 60 | 8911 | 142.6 | 6.5 | 8.3 | 10.5 | 2647.4 | 2 |
+| Performance | Field of Mourning | 60 | 9191 | 152.1 | 6 | 11 | 17.4 | 36.3 | 2 |
+| Repeat | Fourteenth Night | 60 | 9312 | 153.3 | 6.6 | 8.5 | 11.6 | 24.1 | 0 |
+| Repeat | Field of Mourning | 60 | 8962 | 146.5 | 6.7 | 9.6 | 15.1 | 29 | 0 |
+| Adaptive | First Morning | 5 | 749 | 137.3 | 7.1 | 9.1 | 12.9 | 15 | 0 |
+| Adaptive | Fourteenth Night | 5 | 501 | 85 | 7.7 | 22.2 | 63.5 | 107.5 | 19 |
+| Adaptive | Field of Mourning | 5 | 450 | 76.4 | 11.9 | 17.8 | 22.2 | 25.6 | 0 |
+
+The first night run recorded a 2.65-second pause. The worker logged sleep transitions during testing. Both affected acts were repeated in new browser processes with temporary power assertions. macOS still logged a transition during the retries, so the cause is uncertain. The original results remain in the table.
+
+Throughput includes the final synchronous GPU readback. The interval counts and percentiles measure animation callbacks after the first interval, excluding the explicit readbacks. Headless Chrome ran uncapped with vsync disabled. It mixed all 16 decoded audio assets to a silent output. Physical presentation, input latency and speaker playback require a separate check on an unlocked system.
+
+The test requires p99 ≤ 8.33 ms for Performance and ≤ 16.67 ms for Adaptive, p95 ≤ 1.35 × median, zero frames above 33 ms, continued play and no shader growth. All runs stayed in play with 78 prewarmed shaders. The estimated texture and render target budgets were 205.46 MiB for Performance and 214.75 MiB for Adaptive. These estimates exclude other GPU allocations. The three cold runs per preset and act are still outstanding.
+
+[Original Performance report](benchmarks/ZFUT2MAE/benchmark-fast-uncapped-monitor-sweep.json) · [Night repeat](benchmarks/ZFUT2MAE/benchmark-fast-uncapped-monitor-sweep-phase=1.json) · [Mourning repeat](benchmarks/ZFUT2MAE/benchmark-fast-uncapped-monitor-sweep-phase=2.json) · [Adaptive report](benchmarks/ZFUT2MAE/benchmark-auto-uncapped-monitor-sweep.json)
+
+### Verification and follow-up
+
+- The simulation passed 12 defensive clears. Eleven of the 12 runs without guarding lost. The 4,608 pose samples measured a maximum joint step of 13.774°, with planted ankles between −1 and +11 mm.
+- Chrome checked four fighters and three acts. The local desktop run exported a separate 7680 × 4320 JPEG. Touch emulation covered 873 × 412 and 412 × 873, including rotation, controls and menus. The public runs produced 13 desktop and nine images in each phone orientation. All 31 passed the build stamp and digest checks.
+- The next GPU investigation should separate vertex work, shadows and pixel shading with per-pass timings. At one camera angle Arjuna used 112,976 triangles and the guards approached one million. Prioritize an intermediate champion mesh, cheaper mid-distance fighters and a measured shadow budget before reducing image resolution. Check frame presentation on a 120 Hz screen with the browser's normal scheduler.
+
+```sh
+node tools/check.mjs bench fast monitor uncapped sweep minute speakerless
+node tools/check.mjs bench fast monitor uncapped sweep minute phase=1 speakerless
+node tools/check.mjs bench fast monitor uncapped sweep minute phase=2 speakerless
+node tools/check.mjs bench auto monitor uncapped sweep speakerless
+```
+
 ## Council pass on 16 December 2026
 
-The published game uses bundle `main-7QKEURR7.js`. The M1 Pro worker passed the road and material checks on XOG5AFXN and the initial render, mobile and tiled photo checks on V4F6KZFZ. Its SSH tunnel went offline during development. The following figures are from a **local M4 Pro** with Chrome 159.0.8154.107 and ANGLE Metal. Final qualification on the M1 Pro remains open.
+The 16 December release used bundle `main-7QKEURR7.js`. The M1 Pro worker passed the road and material checks on XOG5AFXN and the initial render, mobile and tiled photo checks on V4F6KZFZ. Its SSH tunnel went offline during development. The following figures are from a **local M4 Pro** with Chrome 159.0.8154.107 and ANGLE Metal. Final qualification on the M1 Pro remains open.
 
 During play the output follows the display up to 3840 × 2160. Performance caps the long edge at 1920 on desktop and uses four MSAA samples on the test device. Adaptive resolved 2176 × 1224 scene samples to a 2560 × 1440 canvas here. The P key renders a separate 7680 × 4320 still as sixteen overlapping tiles. The live game no longer allocates an 8K history.
 
