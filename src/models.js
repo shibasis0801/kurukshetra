@@ -455,8 +455,8 @@ export function stuff(kind, d) {
     for (let s of [-1, 1]) {
       for (let z of [-2, 2]) f.rod([3 * s, 0, z], [3 * s, 2.627, z], 0.072, wood)
       f.sheet(
-        12,
-        12,
+        d === 2 ? 2 : d ? 6 : 12,
+        d === 2 ? 3 : d ? 6 : 12,
         (u, t) => [
           3.23 * t * s,
           4.16 - t * 1.675 - 0.216 * sin(t * PI) + 0.047 * cos(u * 46),
@@ -472,8 +472,8 @@ export function stuff(kind, d) {
   } else if (kind === 'pot' || kind === 'crack') {
     const h = kind === 'pot' ? 1 : 0.55
     f.sheet(
-      32,
-      23,
+      d === 2 ? 7 : d ? 14 : 32,
+      d === 2 ? 4 : d ? 9 : 23,
       (u, t) => {
         let a = tau * u,
           y = t * h,

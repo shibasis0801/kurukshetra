@@ -459,7 +459,9 @@ export function world(canvas) {
     if (k === 'standard') return get(k, dd < 21 ? 0 : dd < 72 ? 1 : 2)
     if (k === 'team' || k === 'wheel' || k === 'wagon' || k === 'ruin')
       return get(k, dd < 11 ? 0 : dd < 36 ? 1 : 2)
-    if (k === 'disc' || k === 'kit') return dd > 84 ? null : get(k, dd > 11 ? 1 : 0)
+    if (k === 'disc' || k === 'kit') return dd > 84 ? null : get(k, dd > 27 ? 2 : dd > 11 ? 1 : 0)
+    if (k === 'pot' || k === 'crack') return dd > 99 ? null : get(k, dd > 31 ? 2 : dd > 8 ? 1 : 0)
+    if (k === 'awning') return get(k, dd > 49 ? 2 : dd > 18 ? 1 : 0)
     if (k === 'cover') return dd > 188 ? null : get(k, dd < 16 ? 0 : 1)
     return get(k, dd > 27 ? 1 : 0)
   }
@@ -636,7 +638,7 @@ export function world(canvas) {
     const attr = new T.InstancedInterleavedBuffer(new Float32Array(stride), stride, 1)
     const seen = new Set()
     for (const k of types) {
-      for (const dist of [1, 3.6, 8, 22, 38, 61, 98]) {
+      for (const dist of [1, 3.6, 8, 22, 29, 38, 61, 98]) {
         const model = level(k, dist, false)
         if (!model) continue
         if (person.has(k)) actorBatch(model)

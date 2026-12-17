@@ -5,6 +5,9 @@ uniform vec4 hearths[4];uniform float advance,pressure,respite;uniform float tim
 uniform vec3 sun;
 uniform sampler2D detailMap,skinMap,skyMap,terrainMap,soilMap,printMap;
 uniform sampler2D leaves,barkNormal,woodMap,linenMap,goodsMap,goodsNormal;
+#ifdef ANIMAL
+varying vec3 hidePos;
+#endif
 #ifdef HUMAN
 uniform sampler2D facePaint,faceNormals,patina;
 varying vec3 bind;
@@ -206,25 +209,47 @@ void main(){
  #endif
  #endif
  #ifdef ANIMAL
+ hidePos=position;
  if(alive>.5){
-  float fore=smoothstep(.11,.53,p.x);
+  float fore=smoothstep(-.07,.27,p.x);
   float breathe=sin(phase*1.49);
   float stride=k==3.&&act<.5?smoothstep(.28,1.,age)*(1.-smoothstep(3.38,4.14,age)):0.;
-  float legphase=age*5.12+3.14159*(step(.0,p.z)+fore)+seed*1.2;
+  float legphase=age*5.12+3.14159*step(.0,p.z)+fore*1.68+seed*1.2;
   float lift=sin(legphase);
   float beat=(.026*sin(phase*.84)+stride*.05*sin(age*10.24))*smoothstep(.5,1.64,p.x);
   p.y+=beat+.008*breathe*smoothstep(.36,1.3,p.y);
   p.z*=1.+.014*breathe*(1.-fore)*smoothstep(.52,1.1,p.y);
   #ifndef BIG
-  float leg=1.-smoothstep(.38,1.12,p.y);
-  p.x+=leg*stride*(.22*cos(legphase)+.052*max(0.,lift));
-  p.y+=leg*stride*.135*max(0.,lift);
+  // Swing the upper limb about the shoulder or haunch and flex the
+  // lower leg at the carpus or hock, with a four-beat walking cycle.
+  float s=sign(p.z),swing=max(0.,lift);
+  float limb=(1.-smoothstep(.86,1.34,p.y))*smoothstep(-1.03,-.86,p.x);
+  vec2 pivot=vec2(mix(-.59,.44,fore),1.08);
+  vec2 knee=mix(vec2(-.758+s*.089,.523),vec2(.437-s*.089,.465),fore);
+  float idle=.026*max(0.,sin(phase*.48+fore*2.31+s))*(1.-stride);
+  float fold=stride*limb*swing*(.57-1.36*fore)*(1.-smoothstep(knee.y-.17,knee.y+.16,p.y));
+  mat2 joint=rot(fold);
+  p.xy=knee+joint*(p.xy-knee);n.xy=joint*n.xy;
+  joint=rot(limb*(stride*(-.217*cos(legphase)-.096*swing*(1.-2.*fore))+idle));
+  p.xy=pivot+joint*(p.xy-pivot);n.xy=joint*n.xy;
+  p.y+=limb*stride*.083*swing;
+  p.y=max(.002,p.y);
+  float ear=smoothstep(2.015,2.154,p.y)*smoothstep(.53,.8,p.x);
+  p.z+=ear*s*.056*sin(phase*3.1+s);
+  if(material==12.)p.z+=.028*s*sin(phase*3.3+3.*p.x)*smoothstep(.08,.32,abs(p.z));
   p.z+=.041*sin(phase*1.65)*smoothstep(.67,1.05,p.x);
   #endif
   #ifdef BIG
-  float trunk=smoothstep(1.91,2.78,p.x)*(1.-smoothstep(1.55,2.74,p.y));
-  p.z+=trunk*.261*sin(phase*1.63+p.y);
-  p.x+=trunk*.115*sin(phase*.841+p.y);
+  // Keep tusks independent from the two flexing sections of the trunk.
+  float trunk=material==5.?smoothstep(1.93,2.37,p.x)*(1.-smoothstep(.28,.49,abs(p.z))):0.;
+  mat2 joint=rot(.18*sin(phase*1.26)*trunk*(1.-smoothstep(.49,1.24,p.y)));
+  vec2 hinge=vec2(2.49,.86);
+  p.zy=vec2(0.,hinge.y)+joint*(p.zy-vec2(0.,hinge.y));n.zy=joint*n.zy;
+  joint=rot(.12*sin(phase*.76+1.8)*trunk*(1.-smoothstep(1.04,2.31,p.y)));
+  p.xy=vec2(2.37,1.97)+joint*(p.xy-vec2(2.37,1.97));n.xy=joint*n.xy;
+  p.y=max(.005,p.y);
+  p.z+=smoothstep(1.67,2.1,-p.x)*sin(phase*1.15+.5*p.y)*.191;
+  if(material==12.)p.z+=sign(p.z)*.023*sin(phase*2.21+st.x*9.)*(1.-smoothstep(1.56,2.4,p.y));
   float ear=smoothstep(.55,.89,abs(p.z))*smoothstep(.61,1.44,p.x)*smoothstep(1.64,2.1,p.y);
   p.x+=.24*ear*sin(phase*1.65+2.*p.y);
   #else
@@ -612,12 +637,31 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
    albedo*=.431+tex*vec3(1.053,1.19,1.39);
  }
  if(material==5.){
+   #ifdef ANIMAL
+   vec3 animal=hidePos;
+   #else
    vec3 animal=place-origin;
+   #endif
    vec2 hide=vec2(animal.x+.419*animal.z,animal.y+.669*animal.z);
    #ifdef BIG
    float crease=noise(hide*34.+noise(hide*12.)*.75);
-   albedo*=.88+.19*crease;
-   n=mapped(n,hide,vec2(crease-.5,noise(hide.yx*61.)-.5)*.33);
+   float cheek=smoothstep(.98,1.77,animal.x)*(1.-smoothstep(2.68,2.93,animal.y));
+   float folds=sin(hide.y*108.+sin(hide.x*13.)*2.+3.*crease);
+   float fade=1.-smoothstep(.012,.036,length(fwidth(hide)));
+   albedo*=(.836+.21*crease)*(1.+.121*folds*fade);
+   albedo*=mix(vec3(1.),vec3(1.37,1.02,.949),cheek*smoothstep(.56,.83,crease));
+   n=mapped(n,hide,vec2(crease-.5,noise(hide.yx*61.)-.5+folds*.59*fade)*.43);
+   #elif defined(ANIMAL)
+   float shoulder=length((animal.xy-vec2(.421,1.19))*vec2(1.,.51));
+   float haunch=length((animal.xy-vec2(-.564,1.12))*vec2(1.,.62));
+   float ridge=min(abs(shoulder-.213),abs(haunch-.248));
+   float coat=noise(hide*vec2(38.,287.))-.5;
+   float velvet=1.-smoothstep(.002,.016,length(fwidth(hide)));
+   float coronet=1.-smoothstep(.11,.139,animal.y);
+   albedo*=1.+.12*coat*velvet-.119*exp(-ridge*43.);
+   albedo=mix(albedo,vec3(.054,.038,.032),coronet*.947);
+   albedo*=1.-.64*smoothstep(1.186,1.355,animal.x);
+   n=mapped(n,hide,vec2(.021,.14)*coat*velvet);
    #endif
    vec3 variation=texture2D(detailMap,hide*.339).rgb;
    n=mapped(n,hide*.339,(variation.rg-.5)*.49);
