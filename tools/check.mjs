@@ -7,7 +7,8 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { extname, resolve } from 'node:path'
 const args = process.argv.slice(2)
 const remote = args.find((s) => s.startsWith('https://'))
-const mobile = args.includes('mobile'),
+const tall = args.includes('tall'),
+  mobile = tall || args.includes('mobile'),
   monitor = args.includes('monitor')
 const sweep = args.includes('sweep'),
   strict = args.includes('strict')
@@ -66,7 +67,9 @@ try {
     viewport: args.includes('reel')
       ? { width: 1920, height: 1080 }
       : mobile
-        ? { width: 412, height: 873 }
+        ? tall
+          ? { width: 412, height: 873 }
+          : { width: 873, height: 412 }
         : monitor
           ? { width: 2560, height: 1440 }
           : { width: 1440, height: 810 },
@@ -156,7 +159,15 @@ try {
   const shots = await capture(
     entry,
     (remote ? 'public-' : '') +
-      (mobile ? 'phone' : bench ? 'bench' : args.includes('reel') ? 'reel' : 'desktop'),
+      (tall
+        ? 'rotated'
+        : mobile
+          ? 'phone'
+          : bench
+            ? 'bench'
+            : args.includes('reel')
+              ? 'reel'
+              : 'desktop'),
   )
   console.log('Game bundle', entry)
   if (remote)
@@ -165,6 +176,26 @@ try {
       'Stale production entry point',
     )
   await delay(640)
+  async function landscape(rotated) {
+    await page.waitForFunction(
+      (expected) => {
+        const {
+          landscape: [w, h, r],
+          size,
+        } = window.game.report()
+        return (
+          w >= h &&
+          size[0] >= size[1] &&
+          r === expected &&
+          Math.abs(w - 873) <= 1 &&
+          Math.abs(h - 412) <= 1
+        )
+      },
+      rotated,
+      { timeout: 6000 },
+    )
+  }
+  if (mobile) await landscape(tall)
   await shot('title')
   if (args.includes('reel')) {
     const { film } = await import('./reel.mjs')
@@ -191,6 +222,42 @@ try {
     const initialShaders = (await report()).diagnostics.prewarmed
     assert.equal((await report()).diagnostics.shaders, initialShaders, 'Shader compiled after warm-up')
     assert.ok((await report()).size[0] <= 3840)
+    if (mobile && !bench) {
+      const touch = await page.context().newCDPSession(page)
+      for (const rotate of [tall, !tall, tall]) {
+        await page.setViewportSize(rotate ? { width: 412, height: 873 } : { width: 873, height: 412 })
+        await landscape(rotate)
+        for (const id of ['#joy', '#hit', '#gift', '#guard', '#fly', '#pause']) {
+          const box = await page.locator(id).boundingBox(),
+            vp = page.viewportSize()
+          assert.ok(
+            box &&
+              box.x >= 0 &&
+              box.y >= 0 &&
+              box.x + box.width <= vp.width + 1 &&
+              box.y + box.height <= vp.height + 1,
+            id + ' clipped',
+          )
+        }
+        const menu = await page.locator('#pause').boundingBox()
+        assert.ok(menu.x > page.viewportSize().width * 0.6, 'Menu overlaps objective')
+        const b = await page.locator('#joy').boundingBox()
+        const x = b.x + b.width / 2,
+          y = b.y + b.height / 2
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: x + (rotate ? 39 : 0), y: y - (rotate ? 0 : 39) }],
+        })
+        await page.waitForFunction(
+          () => new DOMMatrix(document.querySelector('#knob').style.transform).m42 < -18,
+          null,
+          { timeout: 3000 },
+        )
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      }
+      await touch.detach()
+    }
     if (!bench) {
       await page.waitForFunction(() => window.game.report().audio?.decoded === 16)
       await page.waitForFunction(() => window.game.report().audio?.peak > 0)

@@ -1,3 +1,4 @@
+import { stage, requestLandscape } from './landscape.js'
 import { world } from './view.js'
 import { v, clamp, ground, cos, sin, PI, ramp, mix, hypot, atan2, abs, max, min, rgb } from './base.js'
 import { chapters, eras, flags } from './field.js'
@@ -28,6 +29,7 @@ const angle = (a, b) => Math.atan2(sin(b - a), cos(b - a))
 const touch = matchMedia('(pointer:coarse)').matches
 const dis = (p, q) => hypot(p.x - q.x, p.z - q.z)
 async function start() {
+  stage.measure()
   const app = world(canvas),
     cam = app.cam,
     sfx = sound()
@@ -118,6 +120,8 @@ async function start() {
   }
   function emit(k, p) {
     sfx.effect(k, p, record.role)
+    if (k === 'hit' || k === 'hurt' || k === 'parry') io.rumble(k !== 'hit')
+    if (k === 'hurt') damageYaw = run.hurtYaw
     if (k === 'rally') message('The line rallies')
     if (k === 'power') message(p)
     if (k === 'parry') message('Perfect guard', 0.82)
@@ -209,7 +213,9 @@ async function start() {
     cursor = null
     yaw = restore?.yaw ?? -0.31
     pitch = restore?.pitch ?? 0.186
-    zoom = restore?.zoom ?? 4.14
+    follow = zoom = restore?.zoom ?? 4.14
+    arm = 1
+    nearCount = 0
     document.documentElement.style.setProperty('--accent', run.stats.accent)
     show('play')
     if (!restore || !restore.finished) sfx.stage(i)
@@ -387,6 +393,10 @@ async function start() {
       }
     },
     change: (i) => play(i),
+    context() {
+      const e = run?.reach()
+      return run?.carried || (e && dis(run.hero, e) < 2.55) ? 'help' : 'lock'
+    },
     mapping() {
       write(saveKey + '.config', cfg)
       panel('controls')
@@ -435,12 +445,28 @@ async function start() {
         sfx.effect('drum')
       }
     }
-  addEventListener('resize', () => app.resize())
+  function fit() {
+    if (stage.measure()) io.clear()
+    app.resize()
+  }
+  addEventListener('resize', fit)
+  new ResizeObserver(() => {
+    if (stage.measure()) {
+      io.clear()
+      app.resize()
+    }
+  }).observe(document.body)
+  for (const id of ['enter', 'continue', 'begin', 'resume'])
+    $(id).addEventListener('click', requestLandscape, { capture: true })
   addEventListener('pagehide', persist)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && playing()) pause()
   })
   const point = v()
+  let follow = 4.14,
+    arm = 1,
+    damageYaw = 0,
+    nearCount = 0
   function marker(id, e, dy = 0, keep = false) {
     const el = $(id)
     if (!e) {
@@ -461,7 +487,7 @@ async function start() {
       target = g.lock || a
     const finish = g.finished,
       rest = g.phase() === 'truce'
-    text('era', (scene === 2 && !finish ? 'The last night' : eras[scene]) + '  ·  Pandava')
+    text('era', (scene === 2 ? 'The field of mourning' : eras[scene]) + '  ·  Pandava')
     text(
       'task',
       finish
@@ -489,7 +515,10 @@ async function start() {
     text('power', wait)
     text('rally', g.special > 0 ? Math.ceil(g.special) + 's' : 'Rally')
     text('gift', g.power > 0 ? Math.ceil(g.power) + 's' : 'Power')
-    text('aid', g.carried ? 'Drop' : 'Carry')
+    text(
+      'aid',
+      g.carried ? 'Drop' : g.reach() && dis(h, g.reach()) < 2.55 ? 'Carry' : g.lock ? 'Release' : 'Lock',
+    )
     $('damage').style.opacity = cfg.reduced ? 0 : g.damage * 1.7
     $('flare').style.opacity = cfg.reduced ? 0 : g.flash * 1.21
     text('event', hintTime > time ? hint : '')
@@ -518,8 +547,26 @@ async function start() {
         (g.lock ? '◆  ' : '') + (target.boss ? target.name + ' · Kuru captain' : target.name)
       $('rival').querySelector('i').style.width = clamp(target.hp / target.life) * 100 + '%'
     }
-    let threat = null
-    for (const e of g.threats) if (e.wind > 0 && !e.down && (!threat || threat.wind > e.wind)) threat = e
+    let threat = null,
+      boss = null
+    nearCount = 0
+    for (const e of g.threats) {
+      if (e.down || e.hidden) continue
+      if (e.boss) boss = e
+      if ((e.x - h.x) ** 2 + (e.z - h.z) ** 2 < 5.8 ** 2) nearCount++
+      if (e.wind > 0 && (!threat || threat.wind > e.wind)) threat = e
+    }
+    const bar = $('captain')
+    bar.hidden = !boss || sky || finish
+    if (!bar.hidden) {
+      if (bar.firstElementChild.textContent !== boss.name) bar.firstElementChild.textContent = boss.name
+      bar.querySelector('i').style.transform = 'scaleX(' + clamp(boss.hp / boss.life) + ')'
+    }
+    $('bearing').hidden = sky || g.damage <= 0 || finish
+    if (!$('bearing').hidden) {
+      $('bearing').style.transform = 'translate(-50%,-50%) rotate(' + (yaw - damageYaw) + 'rad)'
+      $('bearing').style.opacity = clamp(g.damage * 1.9)
+    }
     marker('cue', rest || sky || finish ? null : threat, 1.31, true)
     if (threat) {
       const label = threat.archer
@@ -527,7 +574,7 @@ async function start() {
         : threat.brute || (threat.boss && threat.hp < threat.life * 0.5)
           ? 'Break'
           : 'Guard'
-      text('cue', threat.side < 0 ? '‹  ' + label : label + '  ›')
+      text('cue', label)
       const c = $('cue')
       c.style.setProperty('--beat', (1 - threat.wind / threat.windTime) * 360 + 'deg')
       c.classList.toggle('open', threat.wind <= 0.226)
@@ -579,30 +626,40 @@ async function start() {
         cam.fov = fov
         cam.updateProjectionMatrix()
       }
-      const d = zoom * cos(pitch),
+      const lockRange = run.lock ? dis(hero, run.lock) : 0
+      const framing =
+        zoom +
+        (cfg.reduced
+          ? 0
+          : Math.min(1.14, 0.14 * Math.max(0, lockRange - 3) + 0.225 * Math.max(0, nearCount - 2)))
+      follow += (framing - follow) * (1 - Math.exp(-dt * (cfg.reduced ? 42 : 9.4)))
+      const d = follow * cos(pitch),
         bob = cfg.reduced ? 0 : 0.082 * sin(time * 40) * run.damage + 0.052 * cos(time * 33) * run.flash
-      let x = hero.x + d * sin(yaw) + 0.488 * cos(yaw),
-        z = hero.z + d * cos(yaw) - 0.488 * sin(yaw)
+      const recoil = impulse * run.kickSide * 0.115 * sin(time * 52)
+      const offset = (run.lock ? 0.3 : 0.488) + recoil
+      let x = hero.x + d * sin(yaw) + offset * cos(yaw),
+        z = hero.z + d * cos(yaw) - offset * sin(yaw)
       let pull = 1
       const dx = x - hero.x,
         dz = z - hero.z
       for (const [a, b, r] of run.world.solid) {
-        if (abs(a - hero.x) > zoom + r || abs(b - hero.z) > zoom + r) continue
+        if (abs(a - hero.x) > follow + r + 0.82 || abs(b - hero.z) > follow + r + 0.82) continue
         const t = clamp(((a - hero.x) * dx + (b - hero.z) * dz) / (dx * dx + dz * dz))
         const q = (a - hero.x - t * dx) ** 2 + (b - hero.z - t * dz) ** 2
-        if (q < (r + 0.13) ** 2)
-          pull = min(pull, max(0.19, t - Math.sqrt(((r + 0.13) ** 2 - q) / (dx * dx + dz * dz))))
+        if (q < (r + 0.29) ** 2)
+          pull = min(pull, max(0.06, t - Math.sqrt(((r + 0.29) ** 2 - q) / (dx * dx + dz * dz))))
       }
+      arm = Math.min(pull, arm + (pull - arm) * (1 - Math.exp(-dt * 10)))
+      pull = arm
       x = hero.x + pull * dx
       z = hero.z + pull * dz
-      const recoil = impulse * run.kickSide * 0.125 * sin(time * 52)
       cam.position.set(
-        x + recoil * cos(yaw),
+        x,
         max(
           ground(x, z) + 0.342,
-          hero.y + 1.481 + pull * zoom * sin(pitch) + bob + impulse * 0.066 * cos(time * 47),
+          hero.y + 1.481 + pull * follow * sin(pitch) + bob + impulse * 0.066 * cos(time * 47),
         ),
-        z - recoil * sin(yaw),
+        z,
       )
       cam.rotation.set(-pitch, yaw, 0, 'YXZ')
     }
@@ -638,24 +695,16 @@ async function start() {
       age += dt
       if (state === 'title') {
         cam.position.set(4.51 + (cfg.reduced ? 0 : sin(time * 0.083) * 0.421), 2.18, 10.28)
-        cam.lookAt(innerWidth < 750 ? 1.76 : -1, 1.91, 0)
+        cam.lookAt(stage.width < 750 ? 1.76 : -1, 1.91, 0)
       } else if (state === 'pick') {
         const px = preview.x,
           pz = preview.z,
           y = preview.y
         const body = preview.scale
-        const portrait = innerWidth >= 760 || innerWidth > innerHeight
-        cam.fov = portrait ? 34.5 : 38
-        cam.setViewOffset(
-          innerWidth,
-          innerHeight,
-          -innerWidth * (portrait ? 0.183 : 0),
-          portrait ? 0 : innerHeight * 0.195,
-          innerWidth,
-          innerHeight,
-        )
-        cam.position.set(px + 0.144 * body, y + 1.548 * body, pz + (portrait ? 1.318 : 1.819) * body)
-        cam.lookAt(px, y + (portrait ? 1.53 : 1.585) * body, pz)
+        cam.fov = 34.5
+        cam.setViewOffset(stage.width, stage.height, -stage.width * 0.183, 0, stage.width, stage.height)
+        cam.position.set(px + 0.144 * body, y + 1.548 * body, pz + 1.318 * body)
+        cam.lookAt(px, y + 1.53 * body, pz)
         preview.data[3] =
           PI +
           0.108 +
@@ -695,6 +744,7 @@ async function start() {
       return {
         scene,
         state,
+        landscape: [stage.width, stage.height, stage.rotated],
         audio: sfx.report(),
         sight: sky,
         stamina: run?.hero.stamina,

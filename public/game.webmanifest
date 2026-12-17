@@ -1,0 +1,10 @@
+{
+  "name": "Kurukshetra · When the Conches Fall Silent",
+  "short_name": "Kurukshetra",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#191416",
+  "theme_color": "#17120f",
+  "icons": [{ "src": "seal.svg", "type": "image/svg+xml", "sizes": "any" }]
+}

@@ -17,7 +17,22 @@
 * {
   box-sizing: border-box;
 }
+html {
+  overflow: hidden;
+  background: #191416;
+  overscroll-behavior: none;
+}
 body {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 100%;
+  container-type: size;
+  transform: translate(0);
+  transform-origin: top left;
+  --left: env(safe-area-inset-left, 0px);
+  --right: env(safe-area-inset-right, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
   margin: 0;
   overflow: hidden;
   background: #191416;
@@ -26,6 +41,16 @@ body {
     16px UI,
     sans-serif;
   user-select: none;
+}
+@media (aspect-ratio < 1/1) {
+  body {
+    width: 100dvh;
+    height: 100dvw;
+    transform: translateX(100dvw) rotate(90deg);
+    --left: env(safe-area-inset-top, 0px);
+    --right: env(safe-area-inset-bottom, 0px);
+    --bottom: env(safe-area-inset-left, 0px);
+  }
 }
 canvas,
 #title,
@@ -49,7 +74,7 @@ button {
   background:
     linear-gradient(90deg, rgba(14, 11, 13, 0.81), rgba(15, 12, 12, 0.52) 30%, transparent 70%),
     linear-gradient(0deg, rgba(14, 11, 13, 0.83), transparent 28%);
-  padding: 5.3vh 5.7vw;
+  padding: 5.3cqh 5.7cqw;
 }
 .mast,
 .eyebrow,
@@ -69,7 +94,7 @@ button {
 .titleText {
   position: absolute;
   top: 34%;
-  left: 5.7vw;
+  left: 5.7cqw;
 }
 .eyebrow span {
   width: 43px;
@@ -78,7 +103,7 @@ button {
 }
 h1 {
   font:
-    normal clamp(53px, 6.25vw, 138px)/1 Cinzel,
+    normal clamp(53px, 6.25cqw, 138px)/1 Cinzel,
     serif;
   letter-spacing: -0.044em;
   margin: 22px 0 6px -0.054em;
@@ -86,11 +111,11 @@ h1 {
 }
 .subtitle {
   font:
-    clamp(23px, 2.14vw, 46px) Italic,
+    clamp(23px, 2.14cqw, 46px) Italic,
     serif;
   letter-spacing: 0.012em;
   color: #f6e1c3;
-  margin: 0 0 6vh;
+  margin: 0 0 6cqh;
 }
 #enter {
   background: #ebc58c;
@@ -112,7 +137,7 @@ h1 {
   position: absolute;
   bottom: 6%;
   display: flex;
-  gap: 3.1vw;
+  gap: 3.1cqw;
 }
 #timeline button {
   padding: 14px 0;
@@ -158,12 +183,12 @@ h1 {
   max-width: 80%;
   z-index: 10;
 }
-@media (max-width: 720px) {
+@container (max-width: 720px) {
   .titleText {
     top: 27%;
   }
   h1 {
-    font-size: 11vw;
+    font-size: 11cqw;
   }
   .eyebrow,
   .mast {
@@ -172,7 +197,7 @@ h1 {
   #timeline {
     left: 6%;
     right: 6%;
-    gap: 4vw;
+    gap: 4cqw;
   }
   #timeline button {
     flex-direction: column;
@@ -206,7 +231,7 @@ h1 {
   box-shadow: inset 0 0 15vmin #21140832;
 }
 #timeline {
-  gap: 2.8vw;
+  gap: 2.8cqw;
 }
 #timeline button {
   transition: opacity 0.24s;
@@ -216,19 +241,19 @@ h1 {
   position: fixed;
   inset: 0;
   z-index: 4;
-  padding: 5.7vh 5.7vw;
+  padding: 5.7cqh 5.7cqw;
   overflow: auto;
   background: linear-gradient(90deg, #100f11fa 0%, #120f10e8 28%, #1a110d94 49%, #140c0b05 79%);
 }
 #pick h2 {
-  margin: 5vh 0 2.2vh;
+  margin: 5cqh 0 2.2cqh;
 }
 #portrait {
   position: absolute;
   right: 9%;
   bottom: 9%;
   text-align: right;
-  font: clamp(40px, 4.3vw, 77px) Cinzel;
+  font: clamp(40px, 4.3cqw, 77px) Cinzel;
   text-shadow: 0 3px 25px #100b03;
 }
 #portrait small {
@@ -239,7 +264,7 @@ h1 {
   color: var(--accent);
 }
 h2 {
-  font: normal clamp(30px, 3.2vw, 60px)/1.15 Text;
+  font: normal clamp(30px, 3.2cqw, 60px)/1.15 Text;
   margin: 16px 0;
 }
 h3 {
@@ -247,14 +272,14 @@ h3 {
   color: #edc995;
 }
 #roster {
-  width: min(510px, 47vw);
-  margin-bottom: 3.4vh;
+  width: min(510px, 47cqw);
+  margin-bottom: 3.4cqh;
 }
 #roster button {
   display: block;
   position: relative;
   text-align: left;
-  padding: 1.65vh 1.5vw;
+  padding: 1.65cqh 1.5cqw;
   width: 100%;
   border-top: 1px solid #edd8b133;
   transition: background 0.24s;
@@ -263,7 +288,7 @@ h3 {
   border-bottom: 1px solid #edd8b133;
 }
 #roster strong {
-  font: clamp(23px, 2.3vw, 38px)/1 Text;
+  font: clamp(23px, 2.3cqw, 38px)/1 Text;
 }
 #roster span {
   margin-left: 17px;
@@ -336,8 +361,8 @@ nav button:hover,
 }
 .gear {
   position: absolute;
-  top: 5.3vh;
-  right: 5.7vw;
+  top: 5.3cqh;
+  right: 5.7cqw;
   pointer-events: auto;
   padding: 9px;
   color: #fff;
@@ -386,7 +411,7 @@ nav button:hover,
 #stamina,
 #morale,
 #rival > div {
-  width: clamp(134px, 16vw, 310px);
+  width: clamp(134px, 16cqw, 310px);
   height: 8px;
   background: #130f0fd9;
   margin-top: 6px;
@@ -544,7 +569,7 @@ kbd {
 .page {
   width: min(760px, 100%);
   min-height: 100%;
-  padding: 6vh clamp(22px, 4.1vw, 80px);
+  padding: 6cqh clamp(22px, 4.1cqw, 80px);
   background: #151214f7;
   box-shadow: 0 0 90px #0e0b08a8;
 }
@@ -553,7 +578,7 @@ nav {
   gap: 20px;
   flex-wrap: wrap;
   border-bottom: 1px solid #b5946645;
-  margin-top: 4vh;
+  margin-top: 4cqh;
 }
 nav button {
   color: #d0bca3;
@@ -565,7 +590,7 @@ nav button.on {
   border-bottom: 2px solid #e6b376;
 }
 #content {
-  padding: 2vh 0;
+  padding: 2cqh 0 84px;
   font: 16px/1.55 UI;
   user-select: text;
   color: #dcd0be;
@@ -620,7 +645,7 @@ th:first-child {
   text-align: left;
 }
 #foot {
-  padding: 2vh 0 4vh;
+  padding: 2cqh 0 4cqh;
   position: sticky;
   bottom: 0;
   background: linear-gradient(#151214ce, #151214 24%);
@@ -701,7 +726,7 @@ th:first-child {
     bottom: 2%;
   }
 }
-@media (max-width: 740px), (max-height: 555px) {
+@container (max-width: 740px) or (max-height: 555px) {
   .gear {
     font-size: 10px;
     top: 4%;
@@ -725,7 +750,7 @@ th:first-child {
     font-size: 8px;
   }
   #roster {
-    width: min(430px, 73vw);
+    width: min(430px, 73cqw);
     margin-bottom: 16px;
   }
   #roster strong {
@@ -740,7 +765,7 @@ th:first-child {
   }
   #pick {
     background: linear-gradient(90deg, #131011f5, #15110bb5 47%, #1111 98%);
-    padding: 4vh 6vw;
+    padding: 4cqh 6cqw;
   }
   #roster button {
     padding: 10px;
@@ -790,12 +815,12 @@ th:first-child {
   }
   #openSettings {
     top: 10%;
-    left: 5.7vw;
+    left: 5.7cqw;
     right: auto;
     padding: 0;
   }
 }
-@media (max-width: 530px) {
+@container (max-width: 530px) {
   #topbar {
     top: 1.6%;
     left: 50%;
@@ -821,60 +846,20 @@ th:first-child {
   }
 }
 
-@media (max-width: 759px) and (orientation: portrait) {
+@container (max-height: 555px) {
   #pick {
-    padding: clamp(29dvh, calc(100dvh - 425px), 51dvh) 6% 3dvh;
-    background: linear-gradient(to bottom, transparent 25%, #150f0c88 37%, #100d0af5 58%, #100e0d 100%);
-  }
-  #pick .mast {
-    display: none;
+    padding: 5cqh 5cqw;
   }
   #pick h2 {
-    margin: 0 0 1.8dvh;
-    font-size: clamp(25px, 6vw, 34px);
-  }
-  #roster {
-    width: 100%;
-    margin-bottom: 2dvh;
-  }
-  #roster button {
-    padding: clamp(8px, 1.1dvh, 14px) 12px;
-    min-height: 44px;
-  }
-  #roster p {
-    max-width: none;
-    margin-top: 5px;
-  }
-  #roster button:not(.on) p {
-    display: none;
-  }
-  #roster strong {
-    font-size: clamp(20px, 5vw, 26px);
-  }
-  #roster span {
-    margin-left: 12px;
-    letter-spacing: 0.12em;
-  }
-  #pick .tagline {
-    margin-top: 2dvh;
-    max-width: 94%;
-    line-height: 1.4;
-  }
-}
-@media (max-height: 555px) and (orientation: landscape) {
-  #pick {
-    padding: 5vh 5vw;
-  }
-  #pick h2 {
-    margin: 0 0 2.5vh;
+    margin: 0 0 2.5cqh;
     font-size: 23px;
   }
   #pick .mast {
     display: none;
   }
   #roster {
-    width: 49vw;
-    margin-bottom: 3vh;
+    width: 49cqw;
+    margin-bottom: 3cqh;
   }
   #roster button {
     padding: 6px 12px;
@@ -938,4 +923,332 @@ th:first-child {
 }
 #content {
   scroll-padding-bottom: 94px;
+}
+
+#hud {
+  background: linear-gradient(#130d0a66, transparent 21%, transparent 74%, #120c0a50);
+}
+#objective,
+#topbar,
+#event:not(:empty),
+#pause {
+  background: #140f0cce;
+  color: #ffedc8;
+  border-radius: 3px;
+  padding: 8px 14px;
+}
+#objective {
+  border-left: 2px solid #c69e5a;
+  left: max(2.5%, var(--left));
+  top: 3%;
+}
+#topbar {
+  top: 3%;
+  min-width: 168px;
+}
+#era,
+#champion,
+#spirit,
+#rival,
+#tips,
+#cue,
+.tiny,
+#destination {
+  font-size: 13px;
+  letter-spacing: 0.055em;
+}
+#progress {
+  font-size: 16px;
+}
+#event {
+  max-width: 52%;
+}
+#content {
+  padding-bottom: 84px;
+}
+#captain {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 220px;
+  width: 22%;
+  padding: 6px 14px;
+  background: #150e0ce0;
+  text-align: center;
+  font: 17px Cinzel;
+  letter-spacing: 0.12em;
+}
+#captain > div {
+  background: #4a3025;
+  margin-top: 4px;
+}
+#captain i {
+  display: block;
+  height: 5px;
+  background: linear-gradient(90deg, #b63522, #ed965f);
+  transform-origin: left;
+}
+#bearing {
+  position: absolute;
+  left: 50%;
+  top: 53%;
+  height: min(39cqh, 390px);
+  aspect-ratio: 1;
+  border-radius: 100%;
+  background: conic-gradient(
+    from -38deg,
+    transparent,
+    #ee462a 34deg,
+    #ffccb0 38deg,
+    #ee462a 42deg,
+    transparent 76deg
+  );
+  mask: radial-gradient(transparent 62%, #000 68%, transparent 71%);
+}
+#cue {
+  background: #3e140cee;
+  border: none;
+  padding: 4px 8px;
+  transform: translate(32px, -50%);
+}
+#cue.left {
+  transform: translate(calc(-100% - 32px), -50%);
+}
+#cue::before {
+  width: 44px;
+  height: 44px;
+  left: -53px;
+  mask: radial-gradient(transparent 49%, #000 52% 68%, transparent 70%);
+  background: conic-gradient(#ff9553 var(--beat), #210e0be6 0);
+}
+#cue.left::before {
+  right: -53px;
+  left: auto;
+}
+#cue::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -36px;
+  width: 11px;
+  height: 11px;
+  border: solid #ffeaba;
+  border-width: 4px 4px 0 0;
+  transform: translateY(-50%) rotate(45deg);
+  filter: drop-shadow(0 1px 2px #120903);
+}
+#cue.left::after {
+  left: auto;
+  right: -36px;
+  transform: translateY(-50%) rotate(-135deg);
+}
+#cue.open {
+  background: #ffd48b;
+  color: #281008;
+}
+#cue.open::before {
+  background: #fff4a6;
+}
+#tips {
+  max-width: 60%;
+  width: max-content;
+  padding: 6px 25px;
+}
+@media (pointer: coarse) {
+  #touch {
+    --x: max(var(--right), 3.2cqw);
+    --y: max(var(--bottom), 6cqh);
+    --step: 72px;
+  }
+  #touch > button {
+    height: 64px;
+    width: 64px;
+    background: #17100ed1;
+    font-weight: 600;
+    font-size: 12px;
+  }
+  #touch #joy {
+    left: max(5%, var(--left));
+    bottom: 12%;
+    width: 112px;
+    height: 112px;
+  }
+  #touch #hit {
+    right: var(--x);
+    bottom: var(--y);
+    width: 82px;
+    height: 82px;
+    background: #7e311ce3;
+    border: 2px solid #e3ba82;
+  }
+  #touch #guard {
+    right: calc(var(--x) + 94px);
+    bottom: var(--y);
+  }
+  #touch #dodge {
+    right: var(--x);
+    bottom: calc(var(--y) + 94px);
+  }
+  #touch #gift {
+    right: calc(var(--x) + 83px);
+    bottom: calc(var(--y) + 81px);
+  }
+  #touch #heavy {
+    right: calc(var(--x) + 159px);
+    bottom: calc(var(--y) + 70px);
+  }
+  #touch #aid {
+    right: calc(var(--x) + 170px);
+    bottom: var(--y);
+    width: 56px;
+    height: 56px;
+  }
+  #touch #call,
+  #touch #fly {
+    top: 3.5%;
+    right: calc(var(--x) + 91px);
+    bottom: auto;
+    width: 48px;
+    height: 48px;
+  }
+  #touch #fly {
+    right: calc(var(--x) + 146px);
+  }
+  #vitals {
+    bottom: max(2%, var(--bottom));
+    left: max(4%, var(--left));
+  }
+  #pause {
+    right: max(var(--right), 3.2cqw);
+    left: auto;
+    min-height: 44px;
+    justify-content: center;
+  }
+  #sub {
+    left: 45%;
+    bottom: 5%;
+    max-width: calc(100% - 450px);
+    padding: 5px 10px;
+    background: #140d0bd9;
+    font: 16px/1.25 Text;
+  }
+  #prompt,
+  #next {
+    left: 44%;
+    bottom: 24%;
+    max-width: 39%;
+  }
+}
+@container (max-height:555px) {
+  #objective,
+  #topbar,
+  #event:not(:empty) {
+    padding: 5px 9px;
+  }
+  #objective {
+    max-width: 35%;
+  }
+  #era,
+  #champion,
+  #spirit,
+  #rival,
+  #cue,
+  #progress,
+  #destination,
+  .tiny {
+    font-size: 13px;
+    letter-spacing: 0.03em;
+  }
+  #topbar {
+    left: 50%;
+    min-width: 108px;
+  }
+  #event {
+    top: 21%;
+    font-size: 17px;
+  }
+  #task {
+    font-size: 19px;
+  }
+  #progress {
+    max-width: 100%;
+  }
+  #captain {
+    top: 17%;
+    min-width: 146px;
+    font-size: 13px;
+  }
+  #pause {
+    padding: 6px;
+    top: 3.5%;
+  }
+  #pick .tagline {
+    display: none;
+  }
+  #pick {
+    padding: 3.4cqh max(5cqw, var(--left));
+  }
+  #roster button {
+    min-height: 38px;
+  }
+  .titleText {
+    top: 25%;
+    left: max(6%, var(--left));
+  }
+  #openSettings {
+    left: auto;
+    right: 4%;
+    top: 5%;
+  }
+  #tips {
+    font-size: 12px;
+    display: none;
+  }
+  nav button {
+    font-size: 12px;
+  }
+  #content {
+    padding-bottom: 84px;
+  }
+}
+@container (max-width:720px) {
+  #sub {
+    bottom: 20%;
+    left: 41%;
+    max-width: 38%;
+    font-size: 15px;
+  }
+  #roster button {
+    padding: 4px 9px;
+  }
+  #roster .on p {
+    display: none;
+  }
+  #task {
+    font-size: 17px;
+  }
+  #era {
+    letter-spacing: 0;
+    font-size: 11px;
+  }
+  #topbar {
+    left: 48%;
+    min-width: 80px;
+  }
+  #morale {
+    width: 60px;
+  }
+  #touch #call,
+  #touch #fly {
+    top: 22%;
+    width: 41px;
+    height: 41px;
+  }
+  #touch #call {
+    right: var(--x);
+  }
+  #touch #fly {
+    right: calc(var(--x) + 48px);
+  }
 }

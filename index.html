@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>Kurukshetra · When the Conches Fall Silent</title>
     <meta name="theme-color" content="#17120f" />
+    <link rel="manifest" href="game.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <link rel="icon" href="seal.svg" />
     <link rel="stylesheet" href="game.css" />
   </head>
@@ -57,6 +59,8 @@
         <span></span>
         <div><i></i></div>
       </div>
+      <div id="captain" hidden><span></span><div><i></i></div></div>
+      <div id="bearing" hidden></div>
       <div id="cue" hidden></div>
       <div id="destination" hidden></div>
       <div id="vitals">
@@ -81,7 +85,7 @@
         <button data-key="heavy" id="heavy">Heavy</button><button data-key="strike" id="hit">Strike</button
         ><button data-key="block" id="guard">Guard</button
         ><button data-key="dodge" id="dodge">Dodge</button
-        ><button data-key="power" id="gift">Power</button><button data-key="help" id="aid">Carry</button
+        ><button data-key="power" id="gift">Power</button><button data-key="context" id="aid">Carry</button
         ><button data-key="sight" id="fly">Sight</button><button data-key="call" id="call">Rally</button>
       </div>
     </section>

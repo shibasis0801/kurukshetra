@@ -38,7 +38,7 @@ export function pages(tab, a, game, cfg, record, dead) {
      line(commands[k], '<button data-bind="' + k + '"><kbd>' + keyName(cfg.keys[k]) + '</kbd></button>'),
    )
    .join('')}
- <h3>Touch and controller</h3><p>Drag the left circle to move and the right side to look. Pinch to zoom. Tap Heavy for a stronger attack or hold it to draw as Arjuna. On a controller, move and look with the two sticks. Use X to strike, RT for Heavy, A to dodge, B to carry, Y to rally, LB to guard and RB for sight. Press the right stick to lock on, D-pad up for your power, and Start to pause.</p>`
+ <h3>Touch and controller</h3><p>Drag the left circle to move and the right side to look. Pinch to zoom. The context button switches between Lock, Carry and Drop. Tap Heavy for a stronger attack or hold it to draw as Arjuna. On a controller, move and look with the two sticks. Use X to strike, RT for Heavy, A to dodge, B to carry, Y to rally, LB to guard and RB for your power. Press the right stick to lock on, D-pad up for sight, and Start to pause.</p>`
   if (tab === 'settings')
     return `<h2>Picture and sound</h2><label>Graphics<select id="quality">${[
       ['auto', 'Adaptive'],
@@ -52,7 +52,7 @@ export function pages(tab, a, game, cfg, record, dead) {
       )
       .join('')}</select></label>
  <small>Live play follows the display up to 4K. Use ${keyName(cfg.keys.photo)} for a tiled 8K photograph.</small>
- ${line('Scene samples', a.samples.join(' × '))}${line('Reconstruction', a.reconstructionSize.join(' × '))}${line('Output', a.size.join(' × '))}${line('Surface maps loaded', a.installed.length + ' / 4')}
+ <details><summary>Advanced display settings</summary>${line('Scene samples', a.samples.join(' × '))}${line('Reconstruction', a.reconstructionSize.join(' × '))}${line('Output', a.size.join(' × '))}${line('Surface maps loaded', a.installed.length + ' / 4')}</details>
  <label>Volume<input id="volume" type="range" min="0" max="1.25" step=".01" value="${cfg.volume}"></label>
  <label>Look sensitivity<input id="sensitivity" type="range" min=".25" max="2.9" step=".05" value="${cfg.sensitivity}"></label>
  ${[

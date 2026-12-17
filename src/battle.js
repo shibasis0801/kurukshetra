@@ -756,6 +756,7 @@ export function battle(world, record, emit, restored = null) {
       draw = 0
     }
     punch(e.side, 0.79)
+    hurtYaw = atan2(hero.x - e.x, hero.z - e.z)
     emit('hurt', hero.hp)
     if (hero.hp === 0 && carried) drop(false)
     return true
@@ -1007,7 +1008,8 @@ export function battle(world, record, emit, restored = null) {
       }
     }
   }
-  let frontDt = 0
+  let frontDt = 0,
+    hurtYaw = 0
   function update(dt, input, yaw, fly) {
     kick = max(0, kick - dt * 5.6)
     if (hero.hp <= 0) {
@@ -1106,6 +1108,9 @@ export function battle(world, record, emit, restored = null) {
     threats,
     nextEnemy,
     rescueCount,
+    get hurtYaw() {
+      return hurtYaw
+    },
     get kick() {
       return kick
     },

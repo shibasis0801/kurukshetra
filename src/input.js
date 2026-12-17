@@ -1,3 +1,4 @@
+import { stage } from './landscape.js'
 import { clamp, hypot } from './base.js'
 export const bindings = {
   forward: 'KeyW',
@@ -89,7 +90,8 @@ export function input(canvas, options, api) {
     hasLock = document.pointerLockElement === canvas
   })
   document.addEventListener('mousemove', (e) => {
-    if (hasLock) look(e.movementX, e.movementY, 0.0021)
+    if (hasLock)
+      look(stage.rotated ? e.movementY : e.movementX, stage.rotated ? -e.movementX : e.movementY, 0.0021)
   })
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
@@ -143,10 +145,11 @@ export function input(canvas, options, api) {
   })
   canvas.addEventListener('pointerdown', (e) => {
     if (!api.playing()) return
+    const pointer = stage.point(e.clientX, e.clientY)
     if (e.pointerType === 'mouse') {
       if (!hasLock) {
         lock()
-        drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
+        drag = { id: e.pointerId, ...pointer }
       }
       if (e.button === 1) key('lock', true)
       if (e.button === 0) key('strike', true)
@@ -154,24 +157,25 @@ export function input(canvas, options, api) {
       return
     }
     canvas.setPointerCapture(e.pointerId)
-    if (drag && e.clientX >= innerWidth * 0.433) {
-      pinch = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    if (drag && pointer.x >= stage.width * 0.433) {
+      pinch = { id: e.pointerId, ...pointer }
       return
     }
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    drag = { id: e.pointerId, ...pointer }
   })
   joystick.addEventListener('pointerdown', (e) => {
     joystick.setPointerCapture(e.pointerId)
     e.preventDefault()
     const r = joystick.getBoundingClientRect()
-    stick = { id: e.pointerId, x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 }
+    stick = { id: e.pointerId, ...stage.point(r.left + r.width * 0.5, r.top + r.height * 0.5) }
     joystick.style.opacity = 1
   })
   addEventListener('pointermove', (e) => {
     if (!api.playing() || hasLock) return
+    const pointer = stage.point(e.clientX, e.clientY)
     if (e.pointerId === stick?.id) {
-      let x = e.clientX - stick.x,
-        y = e.clientY - stick.y,
+      let x = pointer.x - stick.x,
+        y = pointer.y - stick.y,
         d = Math.max(42, hypot(x, y))
       joyX = x / d
       joyY = -y / d
@@ -181,15 +185,15 @@ export function input(canvas, options, api) {
     if (pinch && drag && (e.pointerId === drag.id || e.pointerId === pinch.id)) {
       const l = hypot(pinch.x - drag.x, pinch.y - drag.y)
       const z = e.pointerId === pinch.id ? pinch : drag
-      z.x = e.clientX
-      z.y = e.clientY
+      z.x = pointer.x
+      z.y = pointer.y
       api.zoom((l - hypot(pinch.x - drag.x, pinch.y - drag.y)) * 0.016)
       return
     }
     if (drag?.id === e.pointerId) {
-      look(e.clientX - drag.x, e.clientY - drag.y, e.pointerType === 'mouse' ? 0.0037 : 0.0054)
-      drag.x = e.clientX
-      drag.y = e.clientY
+      look(pointer.x - drag.x, pointer.y - drag.y, e.pointerType === 'mouse' ? 0.0037 : 0.0054)
+      drag.x = pointer.x
+      drag.y = pointer.y
     }
   })
   function up(e) {
@@ -213,9 +217,14 @@ export function input(canvas, options, api) {
     el.onpointerdown = (e) => {
       e.preventDefault()
       el.setPointerCapture(e.pointerId)
-      key(el.dataset.key, true)
+      key(el.dataset.key === 'context' ? api.context() : el.dataset.key, true)
     }
-    el.onlostpointercapture = () => key(el.dataset.key, false)
+    el.onlostpointercapture = () => {
+      if (el.dataset.key === 'context') {
+        key('lock', false)
+        key('help', false)
+      } else key(el.dataset.key, false)
+    }
   }
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.addEventListener(
@@ -230,11 +239,27 @@ export function input(canvas, options, api) {
     clear()
     if (api.playing()) api.pause()
   })
+  let currentPad
+  function rumble(heavy) {
+    const motor = currentPad?.vibrationActuator
+    if (!motor?.playEffect || options.reduced) return
+    try {
+      motor
+        .playEffect('dual-rumble', {
+          duration: heavy ? 106 : 52,
+          weakMagnitude: heavy ? 0.49 : 0.23,
+          strongMagnitude: heavy ? 0.7 : 0.19,
+        })
+        .catch(() => {})
+    } catch {}
+  }
   function sample(dt) {
     const pad = navigator.getGamepads?.()?.find((p) => p && p.connected)
+    currentPad = pad
     const axis = (k) => {
       let x = pad?.axes[k] || 0
-      return Math.abs(x) < 0.151 ? 0 : (Math.sign(x) * (Math.abs(x) - 0.15)) / 0.85
+      const n = clamp((Math.abs(x) - 0.15) / 0.85)
+      return Math.sign(x) * n * (k < 2 ? 0.7 + 0.3 * n : 0.32 + 0.68 * n * n)
     }
     if (pad) {
       const names = [
@@ -243,14 +268,14 @@ export function input(canvas, options, api) {
         'strike',
         'call',
         'block',
-        'sight',
+        'power',
         'block',
         'heavy',
         'focus',
         'pause',
         'sprint',
         'lock',
-        'power',
+        'sight',
         'down',
         'prev',
         'next',
@@ -280,6 +305,7 @@ export function input(canvas, options, api) {
   }
   return {
     sample,
+    rumble,
     lock,
     clear,
     remap(k) {

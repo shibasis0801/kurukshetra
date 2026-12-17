@@ -10,7 +10,8 @@ const watch = `<script>
  let fail=0
  async function poll(){
   try{
-   let r=await fetch('/__revision',{cache:'no-store'})
+   const view=window.game?.report?.()
+   let r=await fetch('/__revision',{cache:'no-store',headers:{'X-Preview-Build':key,'X-Preview-State':[view?.state||'loading',document.visibilityState,view?.fighter||'',view?.fps||0,innerWidth,innerHeight,document.hasFocus()?'focused':'background'].join('/')}})
    if(r.ok){let next=await r.text(); if(next && next!==key){window.game?.persist?.();location.reload();return}}
   }catch{}
   setTimeout(poll,1200)
@@ -27,13 +28,26 @@ const types = {
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.mp3': 'audio/mpeg',
+  '.webmanifest': 'application/manifest+json',
   '.webm': 'audio/webm',
   '.json': 'application/json',
 }
+let current
 const server = createServer(async (req, res) => {
   try {
     const p = new URL(req.url, 'http://127.0.0.1').pathname
+    if (p === '/__preview') {
+      res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(current || {}))
+      return
+    }
     const revision = p === '/__revision'
+    if (revision && req.headers['x-preview-build'])
+      current = {
+        time: new Date().toISOString(),
+        build: req.headers['x-preview-build'],
+        window: req.headers['x-preview-state'],
+      }
     const file = path.resolve(root, p === '/' || revision ? 'index.html' : '.' + p)
     if (!file.startsWith(root + '/')) throw Error('Outside root')
     const tag = (await stat(file)).mtimeMs.toString()

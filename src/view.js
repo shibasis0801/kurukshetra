@@ -1,3 +1,4 @@
+import { stage } from './landscape.js'
 import { streaks } from './streaks.js'
 import { finish } from './film.js'
 import { hdrRGB } from './bloom.js'
@@ -746,11 +747,12 @@ export function world(canvas) {
   function resize(q = quality) {
     miss = 0
     quality = q
-    const a = innerWidth / innerHeight,
+    stage.measure()
+    const a = stage.width / stage.height,
       limit = min(gl.capabilities.maxTextureSize, 8192)
     const cap = q === 'photo' ? 1920 : q === 'fast' ? 1920 : q === 'balanced' ? 2560 : 3840
     const px = q === 'photo' ? 2073600 : q === 'fast' ? 2073600 : mobile ? 2500000 : 8294400
-    const desired = q === 'photo' ? 1920 : innerWidth * devicePixelRatio
+    const desired = q === 'photo' ? 1920 : stage.width * devicePixelRatio
     w = q === 'photo' ? 2112 : Math.round(min(cap, limit, limit * a, Math.sqrt(px * a), desired))
     h = q === 'photo' ? 1272 : Math.round(w / a)
     if (gl.domElement.width !== w || gl.domElement.height !== h) gl.setSize(w, h, false)
