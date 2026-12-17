@@ -126,3 +126,19 @@ export function rigMap() {
   if (!texture) bake()
   return texture
 }
+
+// Read the same three rows per joint as the GPU. The weapon and the ribbon
+// then share a curve regardless of presentation rate, including hit stop.
+export function jointPoint(out, mode, phase, joint, x, y, z, actor) {
+  const slot =
+    actionStart +
+    (mode - actionPose.portrait) * samplesPerPose +
+    Math.round(Math.min(1, Math.max(0, phase)) * (samplesPerPose - 1))
+  const at = ((slot >> 2) * WIDE * CELL + (slot & 3) * CELL) * 4 + joint * 12
+  const px = data[at] * x + data[at + 1] * y + data[at + 2] * z + data[at + 3],
+    py = data[at + 4] * x + data[at + 5] * y + data[at + 6] * z + data[at + 7],
+    pz = data[at + 8] * x + data[at + 9] * y + data[at + 10] * z + data[at + 11]
+  const c = Math.cos(actor.yaw) * actor.scale,
+    s = Math.sin(actor.yaw) * actor.scale
+  return out.set(actor.x + c * px + s * pz, actor.y + py * actor.scale, actor.z - s * px + c * pz)
+}

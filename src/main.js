@@ -187,6 +187,9 @@ async function start() {
       color: p.color,
       data: [x, ground(x, z), z, PI, p.body, 0.27, 0, 4, ...rgb(p.color), 0],
     }
+    // Keep the portrait plane clear of soldiers placed for the opening shot.
+    for (const e of app.world.entries)
+      if (Math.abs(x - e.x) < 2.6 && Math.abs(z - e.z) < 2.9) e.hidden = true
     app.world.entries.push(preview)
     app.refresh()
   }

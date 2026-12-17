@@ -156,7 +156,7 @@ void main(){
     m=m*(1.-previousPose.z)+old*previousPose.z;
   }
   // Keep moving through the upper-body action. Avoid reposing any carried prop.
-  if(stridePose.y>.001&&position.y<1.03&&(joints.x==0.||joints.x>=11.)&&(k==7.||(k>=12.&&k<28.))){
+  if(stridePose.y>.001&&position.y<1.03&&(joints.x==0.||joints.x>=11.)&&(k==7.||k==41.||k==42.||(k>=12.&&k<28.))){
     float w=stridePose.y*(1.-smoothstep(.58,1.02,position.y));
     m=m*(1.-w)+skinPose(frameAt(28.,stridePose.x,seed))*w;
   }
@@ -175,14 +175,12 @@ void main(){
   }
   if(fallen>.61)p.y=max(-.009,p.y);
   if(k==3.)p.y+=.009*sin(3.*time+seed)*smoothstep(.73,1.,position.y);
-  #ifdef PLAYER
   // Animate the cord's centre in the opposite wrist frame until release.
   if(material==8.5 && k>=12. && k<=24. && mod(k,4.)==0. && st.x>.5){
-     float weight=smoothstep(.075,.362,device)*(1.-smoothstep(.476,.573,device));
+     float weight=smoothstep(.075,.362,device)*(1.-smoothstep(.505,.55,device));
      vec3 anchor=(bone(frameAt(k,device,seed),7.)*vec4(-.223,.818,-.137,1.)).xyz;
      p=mix(p,anchor+(p-(m*vec4(.231,.806,.202,1.)).xyz),weight);
   }
-  #endif
  }
  #endif
  #ifdef HUMAN

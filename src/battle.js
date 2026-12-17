@@ -150,6 +150,9 @@ export function battle(world, record, emit, restored = null) {
     lock = null,
     parries = restored?.parries || 0,
     guardSide = 0,
+    recoilSide = 0,
+    deflect = 0,
+    deflectSide = 0,
     swept = restored?.swept || 0
   let elapsed = restored?.elapsed || 0,
     ended = !!restored?.finished,
@@ -367,17 +370,8 @@ export function battle(world, record, emit, restored = null) {
     freeze = Math.max(freeze, finish ? 0.15 : 0.045 + 0.065 * strength)
     if (finish) slow = 0.25
   }
-  function arc(s, ring = false) {
-    world.arcs.push({
-      x: hero.x,
-      y: hero.y,
-      z: hero.z,
-      yaw: s.yaw,
-      age: 0,
-      ring,
-      reverse: combo === 1,
-      heavy: s.heavy || s.gift,
-    })
+  function shockwave() {
+    world.arcs.push({ x: hero.x, y: hero.y, z: hero.z, age: 0, ring: true })
   }
   function nextEnemy() {
     let e = null,
@@ -475,9 +469,8 @@ export function battle(world, record, emit, restored = null) {
     emit(!role ? 'draw' : heavy ? 'heavy' : 'swing')
   }
   function impact(s) {
-    if (role || (s.target && distance(s.target, hero) < 2.3)) arc(s)
     if (role === 1 && (s.gift || s.heavy)) {
-      arc(s, true)
+      shockwave()
       burst(hero.x, hero.y + 0.09, hero.z, 0xd49a67, 22)
     }
     if (s.gift) {
@@ -671,18 +664,23 @@ export function battle(world, record, emit, restored = null) {
                 : ended || phase() === 'truce'
                   ? 0
                   : A.ready
+    if (mode === A.guard) {
+      if (deflect > 0) mode = deflectSide < 0 ? A.parryLeft : A.parryRight
+      else if (guardSide) mode = guardSide < 0 ? A.guardLeft : A.guardRight
+    } else if (mode === A.recoil) mode = recoilSide < 0 ? A.recoilLeft : A.recoilRight
+    const defending = mode === A.guard || mode === A.guardLeft || mode === A.guardRight
+    const reacting = mode === A.recoilLeft || mode === A.recoilRight
     const blend = hero.previousPose
     if (mode !== hero.mode) {
       blend.mode = hero.mode
       blend.progress = hero.data[11]
-      blend.duration =
-        mode === A.recoil
-          ? 0.041
-          : mode === A.dodge
-            ? 0.059
-            : attack > 0
-              ? min(0.082, stats.rate * 0.227)
-              : 0.118
+      blend.duration = reacting
+        ? 0.041
+        : mode === A.dodge
+          ? 0.059
+          : attack > 0
+            ? min(0.082, stats.rate * 0.227)
+            : 0.118
       blend.age = 0
     }
     blend.age += dt
@@ -690,19 +688,21 @@ export function battle(world, record, emit, restored = null) {
     const prevStride = stride
     if (running) stride += hypot(x - hero.x, z - hero.z) / (carried ? 1.66 : sprint ? 3.46 : 2.68)
     blend.stride = stride % 1
-    const stepping = running && (mode === A.guard || (mode >= A.opening && mode < A.run))
+    const stepping = running && (defending || (mode >= A.opening && mode < A.run))
     blend.gait = mix(blend.gait || 0, stepping ? 0.82 : 0, 1 - Math.exp(-dt * 22))
     moveTo(hero, clamp(x, -189, 189), clamp(z, -197, 195), turn, mode)
     hero.data[11] =
       mode === A.dodge
         ? clamp(1 - evade / evadeSeconds)
-        : mode === A.guard
-          ? clamp(guardTime / 0.35)
-          : mode === A.recoil
-            ? clamp(1 - shaken / 0.425)
-            : attack > 0
-              ? clamp(1 - attack / stroke.duration)
-              : stride % 1
+        : mode === A.parryLeft || mode === A.parryRight
+          ? clamp(1 - deflect / 0.314)
+          : defending
+            ? clamp(guardTime / 0.35)
+            : reacting
+              ? clamp(1 - shaken / 0.315)
+              : attack > 0
+                ? clamp(1 - attack / stroke.duration)
+                : stride % 1
     if (attack > 0 && !stroke.fired && hero.data[11] >= contact[role]) {
       stroke.fired = true
       if (!ended && phase() !== 'truce') impact(stroke)
@@ -729,6 +729,8 @@ export function battle(world, record, emit, restored = null) {
       if (perfect) {
         e.wind = 0
         parries++
+        deflect = 0.314
+        deflectSide = e.side
         morale = min(100, morale + 4)
         hero.stamina = min(100, hero.stamina + 26)
         harm(e, role === 2 ? 78 : 66, true)
@@ -752,6 +754,7 @@ export function battle(world, record, emit, restored = null) {
     if (!armored) {
       if (attack > 0 && stroke.gift && !stroke.fired) ability = 0
       attack = 0
+      recoilSide = e.side
       shaken = 0.315
       draw = 0
     }
@@ -851,6 +854,13 @@ export function battle(world, record, emit, restored = null) {
         e.data[11] = 1 - clamp(e.shock / 0.51)
         continue
       }
+      const beat = e.archer
+        ? contact[0]
+        : e.brute
+          ? contact[1]
+          : e.kind === 'lancer'
+            ? contact[2]
+            : enemyContact
       if (e.recover > 0) {
         e.recover = max(0, e.recover - dt)
         moveTo(
@@ -868,7 +878,7 @@ export function battle(world, record, emit, restored = null) {
                   ? A.right
                   : A.left,
         )
-        e.data[11] = mix(1, enemyContact, e.recover / 0.358)
+        e.data[11] = mix(1, beat, e.recover / 0.358)
         continue
       }
       if (e.wind > 0) {
@@ -888,7 +898,7 @@ export function battle(world, record, emit, restored = null) {
                   ? A.right
                   : A.left,
         )
-        e.data[11] = enemyContact * clamp(1 - e.wind / e.windTime)
+        e.data[11] = beat * clamp(1 - e.wind / e.windTime)
         if (e.wind <= 0) {
           e.recover = 0.358
           e.delay = e.archer ? 1.92 : e.boss ? 0.55 : 0.83
@@ -1038,7 +1048,7 @@ export function battle(world, record, emit, restored = null) {
       draw < 0.91
     ) {
       draw += dt
-      attack = Math.max(attack, stroke.duration * 0.62 + dt)
+      attack = Math.max(attack, stroke.duration * 0.548 + dt)
       stroke.charge = Math.min(1, draw / 0.91)
     } else draw = 0
     ability -= dt
@@ -1049,6 +1059,7 @@ export function battle(world, record, emit, restored = null) {
     chain -= dt
     signal -= dt
     shaken -= dt
+    deflect -= dt
     special -= dt
     if (buffer && attack <= 0 && evade <= 0 && shaken <= 0 && !input.block) {
       const pending = buffer

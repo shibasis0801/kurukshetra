@@ -29,7 +29,7 @@ for (let k = A.portrait; k <= lastPose; k++) {
       let p = rig.parents[i]
       if (p >= 0) pos[i].subVectors(rest[i], rest[p]).applyQuaternion(q[p]).add(pos[p])
     }
-    if (k >= A.fall) {
+    if (k >= A.fall && k <= A.lifted) {
       assert.ok(pos.every((p) => Number.isFinite(p.lengthSq())))
       if (k !== A.lifted) {
         assert.ok(Math.min(...pos.map((p) => p.y)) >= -0.00001)

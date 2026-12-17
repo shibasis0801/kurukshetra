@@ -145,6 +145,42 @@ function sample(k, t) {
       t,
     )
   if (k === A.ready || k === A.run) return breathe(stance, t)
+  if (k >= A.guardLeft) {
+    const side = (k - A.guardLeft) % 2 ? 1 : -1,
+      parry = k >= A.parryLeft
+    const shield = protect.slice()
+    shield[2] = 0.044 * side
+    shield[3] = -24 + side * 22
+    shield[5] = side * 9
+    shield[6] += 0.155 * side
+    shield[7] += 0.086
+    shield[12] += 0.138 * side
+    shield[13] += 0.078
+    shield[10] += side * 24
+    shield[16] += side * 18
+    shield[18] = -7
+    if (k <= A.guardRight) return blend(stance, shield, ramp(0, 0.35, t))
+    const deflect = parry ? shield.slice() : brace.slice()
+    deflect[1] = parry ? 0.086 : -0.125
+    deflect[2] = side * (parry ? 0.084 : -0.077)
+    deflect[3] = side * (parry ? 42 : -36)
+    deflect[5] = side * (parry ? 11 : -16)
+    deflect[7] += parry ? 0.103 : -0.063
+    deflect[8] -= parry ? 0.192 : 0
+    deflect[13] += parry ? 0.074 : -0.122
+    deflect[14] -= parry ? 0.141 : 0
+    deflect[18] = parry ? -9 : 14
+    const start = parry ? shield : stance
+    return through(
+      [
+        [0, start],
+        [0.29, deflect],
+        [0.57, blend(deflect, shield, 0.52)],
+        [1, start],
+      ],
+      t,
+    )
+  }
   if (k === A.guard) return blend(stance, protect, ramp(0, 0.31, t))
   if (k === A.carry || k === A.transport) return breathe(portage, t)
   if (k === A.recoil)
@@ -354,7 +390,7 @@ function settle(k, t, q, root, r) {
   root.set(0.06 * sin(roll) * fall, -floor, dir * (0.19 * catchGround - 0.1 * fall))
 }
 export function articulate(k, t, q, root, r) {
-  if (k >= A.fall) return settle(k, t, q, root, r)
+  if (k >= A.fall && k <= A.lifted) return settle(k, t, q, root, r)
   const p = sample(k, t),
     run = k === A.run || k === A.transport,
     portrait = k === A.portrait
@@ -372,13 +408,50 @@ export function articulate(k, t, q, root, r) {
       p[13] += 0.043 * stride
     }
   }
+  // Hips lead the shoulder, the wrist lags the held mass, and the forward
+  // foot takes the load before contact. Apply only to the attacking clips.
+  const swing = (k >= A.opening && k < A.run) || k === A.right || k === A.left
+  let pivot = 0,
+    drive = 0
+  if (swing) {
+    const troop = k < A.opening,
+      role = troop ? 3 : k % 4,
+      when = troop ? enemyContact : contact[role]
+    const anticipation = sin(PI * ramp(0.016, when, t)),
+      release = sin(PI * ramp(when, 1, t))
+    const strength = role === 1 ? 1.19 : role === 0 ? 0.36 : role === 2 ? 0.86 : 1
+    const side = k === A.left || (k >= A.reverse && k < A.finish) ? -1 : 1
+    drive = strength * side * (anticipation - 0.49 * release)
+    pivot = strength * side * sin(PI * ramp(when * 0.55, 0.961, t))
+    p[0] += 0.029 * strength * anticipation + 0.016 * strength * release
+    p[2] += 0.022 * drive
+    p[3] -= 5.7 * drive
+    p[5] += 2.6 * pivot
+    p[18] -= 3.44 * drive
+    p[10] -= 8.1 * drive
+    p[16] += 6.74 * drive
+    p[19] *= 1 - 0.37 * anticipation
+    if (role === 0) {
+      // Bring the string to the cheek before release. Settle the drawing
+      // wrist backwards a fraction as the arrow leaves.
+      const set = ramp(0.254, 0.423, t) * (1 - ramp(when, 0.747, t))
+      p[12] = mix(p[12], -0.098, set * 0.75)
+      p[13] = mix(p[13], 1.494, set)
+      p[14] = mix(p[14], -0.139, set * 0.72)
+    }
+  }
   root.copy(r[0]).add(v(p[2], -p[0], -p[1]))
-  const pelvis = run ? -13 * stride : p[3] * 0.47
+  const pelvis = run ? -13 * stride : p[3] * 0.47 + 9.8 * drive
   setAngle(q[0], p[4] * 0.19, pelvis, p[5] * 0.42)
-  setAngle(q[1], p[4] * 0.66, p[3] * 0.78, p[5] * 0.74)
+  setAngle(q[1], p[4] * 0.66, p[3] * 0.78 + 4.2 * drive, p[5] * 0.74)
   setAngle(q[2], p[4], p[3], p[5])
   setAngle(q[3], p[4] * 0.53, p[3] * 0.54, p[5] * 0.52)
-  setAngle(q[4], p[18], portrait ? 6 * sin(phase) + 2.4 * cos(phase * 2) : p[3] * 0.14, p[5] * 0.22)
+  setAngle(
+    q[4],
+    p[18],
+    portrait ? 6 * sin(phase) + 2.4 * cos(phase * 2) : p[3] * 0.14 - 3.1 * drive,
+    p[5] * 0.22,
+  )
   const advance = (base, a, b) => v().subVectors(r[b], r[a]).applyQuaternion(q[a]).add(base)
   const chest = advance(advance(root, 0, 1), 1, 2)
   for (let s of [-1, 1]) {
@@ -398,7 +471,12 @@ export function articulate(k, t, q, root, r) {
       : 0.087 + lift * (jog ? 0.242 : 0.144) + (s < 0 ? 0.032 * sin(PI * clamp(step / 0.158)) : 0)
     const ankle = v(spread * s, y, portrait ? 0.017 : z)
     chain(leg, hip, ankle, v(s * 0.27, 0, -1), q, r)
-    setAngle(q[leg + 2], -48 * lift, -s * (run ? 4 : 12), 0)
+    setAngle(
+      q[leg + 2],
+      -48 * lift - 4 * Math.abs(pivot) * (s > 0 ? 1 : 0),
+      -s * (run ? 4 : 12) + pivot * (s > 0 ? 19 : 6),
+      0,
+    )
     q[leg + 3].copy(q[leg + 2])
   }
 }

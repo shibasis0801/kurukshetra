@@ -1,5 +1,7 @@
+import { jointPoint } from './rig.js'
+import { contact, actionPose as A } from './choreography.js'
 import * as T from 'three'
-import { sin, cos, PI, tau, clamp } from './base.js'
+import { sin, cos, tau, clamp } from './base.js'
 
 // A single streaming mesh for all transient ribbons, sparks and projectile shafts.
 export function streaks(scene) {
@@ -61,25 +63,77 @@ export function streaks(scene) {
     put(x - sx, y - sy, z - sz, a)
     put(x + dx - sx, y + dy - sy, z + dz - sz, a)
   }
+  // These are the bind-space endpoints in regalia(), including the off-hand
+  // sword. Sample along the animated steel, never an unrelated screen arc.
+  const mace = [10, 0.352, 0.98, -0.715, 0.218, 0.776, 0.035],
+    spear = [7, -0.127, 1.213, -1.45, -0.236, 0.86, -0.142],
+    right = [10, 0.524, 1.183, -0.815, 0.238, 0.815, 0.034],
+    left = [7, -0.524, 1.183, -0.988, -0.238, 0.815, -0.139]
+  const tip = new T.Vector3(),
+    heel = new T.Vector3(),
+    tail = new T.Vector3()
+  function trail(actor, k, t, weapon, weight) {
+    if (i + 42 * 18 > data.array.length) return
+    const [joint, x, y, z, hx, hy, hz] = weapon
+    const r = k % 4
+    const reach = weapon === spear ? 0.275 : weapon === mace ? 0.41 : 0.32
+    const alpha =
+      weight * clamp((t - contact[r] + 0.208) / 0.107) * clamp((contact[r] + 0.312 - t) / 0.232)
+    if (alpha <= 0) return
+    if (r === 2) color(1.31, 1.61, 1.56)
+    else if (r === 3) color(1.75, 1.96, 2.15)
+    else color(2.47, 1.28, 0.429)
+    const point = (j, inner) => {
+      const sample = j / 18,
+        phase = t - (1 - sample) * (r === 3 ? 0.162 : 0.132)
+      const w = inner * reach
+      jointPoint(tip, k, phase, joint, x + w * (hx - x), y + w * (hy - y), z + w * (hz - z), actor)
+      put(tip.x, tip.y, tip.z, alpha * (1 - inner) * sample * Math.sqrt(1 - sample) * 1.25)
+    }
+    for (let j = 0; j < 18; j++) {
+      point(j, 0)
+      point(j + 1, 0)
+      point(j, 1)
+      point(j, 1)
+      point(j + 1, 0)
+      point(j + 1, 1)
+    }
+  }
+  function stroke(actor, eye) {
+    if (!actor || actor.mode < A.opening || actor.mode >= A.run || actor.tilt) return
+    const k = actor.mode,
+      t = actor.data[11],
+      role = k % 4
+    if (!role) {
+      if (t < 0.284 || t > contact[0]) return
+      // The arrow rests between nock and bow hand while the string is drawn.
+      jointPoint(tail, k, t, 7, -0.223, 0.818, -0.137, actor)
+      jointPoint(heel, k, t, 10, 0.231, 0.806, 0.015, actor)
+      tip.subVectors(heel, tail).normalize()
+      color(0.411, 0.198, 0.069)
+      line(eye, tail.x, tail.y, tail.z, tip.x * 0.958, tip.y * 0.958, tip.z * 0.958, 0.009, 0.97)
+      color(1.643, 1.125, 0.539)
+      line(eye, tail.x, tail.y, tail.z, tip.x * 0.095, tip.y * 0.095, tip.z * 0.095, 0.024, 0.98)
+      return
+    }
+    const reverse = k >= A.reverse && k < A.finish
+    trail(actor, k, t, role === 1 ? mace : role === 2 ? spear : reverse ? left : right, 0.79)
+    if (role === 3 && ((k >= A.power && k < A.reverse) || k >= A.finish)) trail(actor, k, t, left, 0.57)
+  }
   function ribbon(f) {
-    const ring = f.ring,
-      l = clamp(f.age / (ring ? 0.39 : 0.23))
-    if (l >= 1 || i + 42 * 32 > data.array.length) return
-    const a = (1 - l) * (ring ? 0.51 : 0.84)
-    const radius = ring ? 0.38 + 3.77 * l : f.heavy ? 1.79 : 1.41
+    if (!f.ring || i + 42 * 32 > data.array.length) return
+    const l = clamp(f.age / 0.39)
+    const radius = 0.38 + 3.77 * l
     function vertex(t, w) {
-      const angle = ring ? t * tau : f.yaw + (f.reverse ? -1 : 1) * (t * 2.03 - 0.82 + 1.18 * l)
-      const distance = radius - w * (ring ? 0.24 : 0.113 + 0.14 * sin(PI * t))
-      const y = ring ? 0.052 + 0.19 * w : f.heavy ? 1.98 - 1.42 * t : 1.25 - 0.56 * t + 0.067 * w
+      const dist = radius - w * 0.24
       put(
-        f.x - sin(angle) * distance,
-        f.y + y,
-        f.z - cos(angle) * distance,
-        a * (1 - w) * (ring ? 1 : sin(PI * t)),
+        f.x - sin(t * tau) * dist,
+        f.y + 0.052 + 0.19 * w,
+        f.z - cos(t * tau) * dist,
+        (1 - l) * 0.51 * (1 - w),
       )
     }
-    if (ring) color(0.63, 0.359, 0.144)
-    else color(3, 1.51, 0.432)
+    color(0.63, 0.359, 0.144)
     for (let j = 0; j < 32; j++) {
       let t = j / 32,
         u = (j + 1) / 32
@@ -118,6 +172,7 @@ export function streaks(scene) {
         line(eye, a.x, a.y, a.z, dx * 2.1, dy * 2.1, dz * 2.1, a.fire ? 0.039 : 0.018, 0.68)
       }
     }
+    stroke(world.player, eye)
     for (const a of world.arcs || []) ribbon(a)
     color(3.6, 1.84, 0.433)
     for (const e of world.effects || [])

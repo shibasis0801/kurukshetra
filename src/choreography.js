@@ -18,12 +18,18 @@ export const actionPose = {
   transport: 29,
   fall: 30,
   lifted: 40,
+  guardLeft: 41,
+  guardRight: 42,
+  recoilLeft: 43,
+  recoilRight: 44,
+  parryLeft: 45,
+  parryRight: 46,
 }
 export const contact = [0.515, 0.544, 0.485, 0.438]
 export const enemyContact = 0.49
 export const evadeSeconds = 0.397
 export const samplesPerPose = 96
-export const lastPose = actionPose.lifted
+export const lastPose = actionPose.parryRight
 export function strikePose(role, combo, special = false) {
   return (
     role +

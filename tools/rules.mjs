@@ -66,6 +66,10 @@ for (const [side, rear, perfect] of [
   Object.assign(e, { wind: 0.012, windTime: 0.795, side: -1 })
   b.update(dt, { ...still, side, block: true }, 0, false)
   assert.equal(b.parries, Number(perfect))
+  assert.equal(
+    b.hero.mode,
+    side < 0 ? actionPose.guardLeft : side > 0 ? actionPose.guardRight : actionPose.guard,
+  )
   assert.equal(b.hero.hp < b.stats.life, rear)
 }
 {
