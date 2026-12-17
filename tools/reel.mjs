@@ -6,7 +6,6 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 // Normal game input in a fresh browser context. The recorder sees only the
 // WebGL canvas and game mix. No desktop, microphone or other audio is read.
 export async function film(page, shot, report, folder) {
-  const parts = []
   for (let role = 0; role < 4; role++) {
     if (role) {
       await page.reload()
@@ -76,29 +75,73 @@ export async function film(page, shot, report, folder) {
     const r0 = await report()
     console.log('Output', bytes.length, r0.age, r0.render)
     assert.ok(bytes.length > 100000)
-    parts.push("file 'film-" + role + ".webm'")
     let r = await report()
     assert.equal(r.scene, phase)
     assert.equal(r.state, 'play')
     console.log('Recorded', r.fighter, r.render, r.audio?.decoded, bytes.length)
   }
-  await writeFile(folder + '/clips.txt', parts.join('\n') + '\n')
+  assembleReel(folder)
+}
+
+// A queued encoder can leave audio packets after the last canvas frame.
+// Cut both tracks on a shared 30 Hz boundary before joining the four takes.
+export function assembleReel(folder, count = 4) {
+  const inputs = [],
+    filters = [],
+    labels = []
+  for (let i = 0; i < count; i++) {
+    const path = folder + '/film-' + i + '.webm'
+    const probe = spawnSync(
+      'ffprobe',
+      [
+        '-v',
+        'error',
+        '-show_entries',
+        'stream=index,codec_type:packet=stream_index,pts_time',
+        '-of',
+        'json',
+        path,
+      ],
+      { encoding: 'utf8' },
+    )
+    assert.equal(probe.status, 0, probe.stderr)
+    const { streams, packets } = JSON.parse(probe.stdout)
+    const span = (type) => {
+      const stream = streams.find((s) => s.codec_type === type)
+      assert.ok(stream, 'Missing ' + type + ' in ' + path)
+      const times = packets
+        .filter((p) => p.stream_index === stream.index)
+        .map((p) => Number(p.pts_time))
+        .filter(Number.isFinite)
+      return Math.max(...times) - Math.min(...times)
+    }
+    const duration = Math.floor(30 * Math.min(span('video'), span('audio'))) / 30
+    assert.ok(duration > 1 && Number.isFinite(duration), 'Incomplete clip ' + path)
+    inputs.push('-threads', '1', '-i', path)
+    filters.push(
+      `[${i}:v]setpts=PTS-STARTPTS,fps=30,trim=duration=${duration}[v${i}]`,
+      `[${i}:a]asetpts=PTS-STARTPTS,atrim=duration=${duration}[a${i}]`,
+    )
+    labels.push(`[v${i}][a${i}]`)
+  }
+  filters.push(labels.join('') + 'concat=n=' + count + ':v=1:a=1[v][a]')
   const result = spawnSync(
     'ffmpeg',
     [
       '-loglevel',
       'error',
       '-y',
-      '-threads',
-      '2',
-      '-f',
-      'concat',
-      '-safe',
-      '0',
-      '-i',
-      folder + '/clips.txt',
-      '-vf',
-      'fps=30,format=yuv420p',
+      ...inputs,
+      '-filter_complex_threads',
+      '1',
+      '-filter_complex',
+      filters.join(';'),
+      '-map',
+      '[v]',
+      '-map',
+      '[a]',
+      '-pix_fmt',
+      'yuv420p',
       '-c:v',
       'libx264',
       '-preset',
