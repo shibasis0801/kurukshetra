@@ -1,3 +1,4 @@
+import { captureMouse } from './play-session.js'
 import { stage } from './landscape.js'
 import { clamp, hypot } from './base.js'
 export const bindings = {
@@ -63,10 +64,8 @@ export function input(canvas, options, api) {
     joystick.style.opacity = ''
   }
   function lock() {
-    if (!matchMedia('(pointer:fine)').matches || document.pointerLockElement || !api.playing()) return
-    try {
-      canvas.requestPointerLock?.()?.catch(() => {})
-    } catch {}
+    if (!matchMedia('(any-pointer:fine)').matches || document.pointerLockElement || !api.playing()) return
+    captureMouse(canvas, options.rawMouse, api.playing)
   }
   function key(k, on) {
     if (!on) {
@@ -88,6 +87,7 @@ export function input(canvas, options, api) {
       api.pause()
     }
     hasLock = document.pointerLockElement === canvas
+    if (hasLock && !api.playing()) document.exitPointerLock?.()
   })
   document.addEventListener('mousemove', (e) => {
     if (hasLock)

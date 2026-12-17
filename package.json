@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node tools/rules.mjs && node tools/check.mjs",
+    "armor": "node tools/armor.mjs",
+    "native": "node tools/native.mjs",
+    "test": "node tools/play-session.mjs && node tools/ranks.mjs && node tools/rules.mjs && node tools/check.mjs",
     "preview": "node tools/preview.mjs",
     "worker": "node tools/worker.mjs --watch",
     "bench": "node tools/check.mjs bench"

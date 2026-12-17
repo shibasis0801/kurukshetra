@@ -1,5 +1,5 @@
 // Event-driven local source mirror. Compilation and the preview stay on the worker.
-import { watch } from 'node:fs'
+import { readdirSync, statSync, watch } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 const run = promisify(execFile)
@@ -12,14 +12,34 @@ if (
   dir.length < 12
 )
   throw Error('Set BUILD_DIR to a dedicated absolute worker checkout')
+// Respect the configured SSH connection, including shared worker sessions.
 const ssh = [
-  '-S',
-  'none',
   '-oBatchMode=yes',
   '-oConnectTimeout=8',
   '-oServerAliveInterval=10',
   '-oServerAliveCountMax=3',
 ]
+const sources = ['src', 'public', 'tools', 'assets', 'index.html', 'package.json', 'package-lock.json']
+// macOS can deliver sibling directory events to these watchers. A screenshot,
+// benchmark report or Git update should not start a build on the play machine.
+function sourceStamp() {
+  const files = []
+  for (const root of sources) {
+    const s = statSync(root, { bigint: true })
+    if (!s.isDirectory()) {
+      files.push([root, s.size.toString(), s.mtimeNs.toString()])
+      continue
+    }
+    for (const name of readdirSync(root, { recursive: true }).sort()) {
+      if (name.endsWith('.log') || name.endsWith('.DS_Store')) continue
+      const path = root + '/' + name
+      const file = statSync(path, { bigint: true, throwIfNoEntry: false })
+      if (file?.isFile()) files.push([path, file.size.toString(), file.mtimeNs.toString()])
+    }
+  }
+  return JSON.stringify(files)
+}
+let builtStamp
 let pending = false,
   busy = false,
   timeout
@@ -34,19 +54,15 @@ async function build() {
   busy = true
   pending = false
   try {
+    const current = sourceStamp()
+    if (current === builtStamp) return
     await run('rsync', [
       '-a',
       '-e',
       'ssh ' + ssh.join(' '),
       '--exclude=.DS_Store',
       '--exclude=*.log',
-      'src',
-      'public',
-      'tools',
-      'assets',
-      'index.html',
-      'package.json',
-      'package-lock.json',
+      ...sources,
       host + ':' + dir + '/',
     ])
     const result = await run('ssh', [
@@ -56,6 +72,7 @@ async function build() {
         dir +
         ' && export PATH=/opt/homebrew/opt/node@24/bin:/opt/homebrew/bin:/usr/local/bin:$PATH && npm run build',
     ])
+    builtStamp = current
     console.log(new Date().toISOString(), result.stdout.trim().split('\n').at(-1))
   } catch (e) {
     console.error(e.stderr || e.message)
@@ -67,7 +84,6 @@ async function build() {
   }
 }
 if (loop) {
-  for (const f of ['src', 'public', 'tools', 'assets', 'index.html', 'package.json', 'package-lock.json'])
-    watch(f, { recursive: true }, () => queue())
+  for (const f of sources) watch(f, { recursive: true }, () => queue())
 }
 await build()

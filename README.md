@@ -28,6 +28,8 @@ Select **Choose your fighter**, pick a champion and select **Join the battle**. 
 
 The game stays in landscape. On supported touch devices, entering fullscreen requests an orientation lock. A tall window rotates the entire game, including menus, captions and touch coordinates. Touch has a movement pad, camera dragging, pinch zoom and action buttons. Controller bindings are listed under **Controls**. Hardware gamepad validation is pending. If the browser declines pointer lock, drag on the game to look. The phase shortcuts allow replay and also update the current checkpoint.
 
+In **Settings**, use **Raw mouse input** for unaccelerated camera movement when supported. Turning it off restores platform acceleration. **Keep the screen awake during battle** defaults on for touch and off for desktop. Pausing, hiding or leaving the game releases the request. Advanced display settings show the active renderer features and the estimated texture and render target footprint.
+
 The opening conches hold the armies for four seconds. On the fourteenth night, defeating the first wave starts a 46-second truce. The remaining time survives a reload. Moonrise brings the opposing force back. Approach the water carrier and drummer to follow their stories. The optional Sanjaya setting reads original dialogue using a local English voice when available.
 
 ## Run
@@ -41,6 +43,23 @@ npm run preview
 ```
 
 Open [the loopback preview](http://127.0.0.1:4178/). The preview reloads after a successful revision change. The public game has no watcher. The build emits a static bundle with an SHA-256 manifest under `dist/`.
+
+### Native code and mesh data
+
+The normal build bundles the checked-in C++17 WebAssembly module. Three.js draws the world. The module compacts visible soldiers into ten groups and tracks which instance buffers actually changed. Gameplay and saves stay in JavaScript. Unsupported browsers use the existing grid of soldier groups. A short-lived web worker prepares the three ground contact maps and decodes extra index buffers for combat. Full meshes and a synchronous contact map generator remain available if the worker fails.
+
+To change native code, point `WASM_LLVM_BIN` to a directory containing `clang++` with the WebAssembly target and `wasm-ld`. Otherwise the script asks Emscripten for its LLVM directory. Regenerate the mesh data when changing the source people, their baked meshes or vertex order.
+
+```sh
+npm run native
+npm run armor
+node tools/native.mjs --check
+node tools/armor.mjs --check
+node tools/ranks.mjs
+node tools/play-session.mjs
+```
+
+The byte checks compare against the installed compiler and meshoptimizer. The release binary used Clang 24.0.0git. Different compiler versions can produce different bytes. Run the visibility tests after any compiler change.
 
 ## Worker development
 
@@ -58,12 +77,17 @@ node tools/check.mjs tall
 node tools/check.mjs reel fast
 node tools/check.mjs bench ultra uncapped monitor
 node tools/check.mjs bench auto uncapped monitor sweep
-node tools/check.mjs bench fast uncapped monitor sweep
+node tools/check.mjs bench fast uncapped monitor sweep minute
+node tools/check.mjs bench fast uncapped monitor sweep minute cells
+node tools/check.mjs bench fast uncapped monitor sweep passes
+node tools/check.mjs fallback fast
 node tools/sweeps.mjs
 node tools/check.mjs https://kurukshetra.shibasis.dev
 ```
 
 The tests use their own temporary Chrome profile. On a locked Mac, add `uncapped speakerless` to the browser checks to keep the game mixing in real time without a hardware audio device. Screenshots and measurements go in `review/`. Run GPU checks sequentially. `tools/rules.mjs` plays through all four roles with the actual simulation, then tests defeat, timed guarding, combos, action timing and cancellation. It also checks the 4,608 skeletal samples for continuous loops, rotation spikes and foot placement. The browser runs check rendering, audio signal, combat input, tactical view, pause, credits, resume and cuts. `photo` verifies the exported JPEG dimensions. `reel` uses FFmpeg to join a short recording of each character at 1920 × 1080 in `review/current-reel/Kurukshetra.mp4`. It records just the game canvas and the game’s own mix.
+
+On loopback, `cells` selects JavaScript visibility for comparisons with the same rendering code. `passes` collects CPU marks and samples asynchronous GPU elapsed-time queries. `fallback` masks Worker, WebAssembly and terrain multi-draw for a complete browser run. Use `accelerated` to require multi-draw. For a full cold sweep on a locked worker, use `node tools/sweeps.mjs speakerless`.
 
 Capture sets live under `review/builds/<bundle>/`. The browser tests check JPEG build stamps, SHA-256 digests and highlight clipping. A successful test advances its own `current-*` link. The long suite opens a new Chrome profile per trial and writes an individual result for each of three trials per preset and act. Allow at least 18 minutes with exclusive use of the worker GPU. A single failed gate makes the suite fail.
 

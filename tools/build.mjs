@@ -16,7 +16,20 @@ for (const file of (await readdir('public', { recursive: true, withFileTypes: tr
   hash.update(file).update(await readFile(file))
 }
 const version = hash.digest('hex').slice(0, 16)
+const worker = await build({
+  entryPoints: ['src/prepare.js'],
+  bundle: true,
+  minify: true,
+  entryNames: '[name]-[hash]',
+  target: 'es2022',
+  format: 'esm',
+  outdir: '.stage',
+  loader: { '.bin': 'binary' },
+  metafile: true,
+})
+const workerName = path.basename(Object.keys(worker.metafile.outputs)[0])
 const output = await build({
+  define: { __FIELD_WORKER__: JSON.stringify(workerName) },
   banner: { js: '/* ' + version + ' */' },
   entryPoints: ['src/main.js'],
   bundle: true,
@@ -25,7 +38,7 @@ const output = await build({
   target: 'es2022',
   format: 'esm',
   outdir: '.stage',
-  loader: { '.bin': 'binary' },
+  loader: { '.bin': 'binary', '.wasm': 'binary' },
   metafile: true,
 })
 const js = Object.keys(output.metafile.outputs).find((x) => x.endsWith('.js'))

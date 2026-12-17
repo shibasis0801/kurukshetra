@@ -1,3 +1,7 @@
+import { preparation } from './preparation.js'
+import { ranks } from './ranks.js'
+import rankKernel from './ranks.wasm'
+import { passTimings } from './pass-timings.js'
 import { stage } from './landscape.js'
 import { streaks } from './streaks.js'
 import { atmosphere } from './atmosphere.js'
@@ -16,7 +20,7 @@ import { recumbent, mount, vehicle, stuff, standard } from './models.js'
 import { field, units } from './field.js'
 import { vertex, terrainVertex, motionFragment, frag, skyFrag, skyVertex } from './light.js'
 
-function landscape() {
+function landscape(material, multi) {
   const n = 320,
     g = new T.PlaneGeometry(1, 1, n, n),
     p = g.attributes.position
@@ -27,45 +31,36 @@ function landscape() {
     p.setXYZ(i, x, ground(x, z), z)
   }
   g.computeVertexNormals()
-  return g
-}
-function footprints(list) {
-  const side = 2048,
-    dat = new Uint8Array(side * side).fill(255)
-  for (const e of list) {
-    if (e.kind === 'tuft' || e.kind === 'rock') continue
-    let w = 0.45,
-      h = 0.416
-    if (e.kind === 'elephant') {
-      w = 2.49
-      h = 1.34
-    }
-    if (e.kind === 'tree') {
-      w = 4.3
-      h = 3.4
-    }
-    if (e.kind === 'horse' || e.kind === 'wagon' || e.kind === 'ruin') {
-      w = 1.67
-      h = 1.08
-    }
-    if (e.kind === 'awning') {
-      w = 3.75
-      h = 3.56
-    }
-    if (e.tilt || e.kind === 'cover') h *= 2.93
-    const cx = (e.x + 256) * 4,
-      cz = (e.z + 256) * 4,
-      s = sin(e.yaw),
-      c = cos(e.yaw),
-      r = Math.ceil(6 * max(w, h))
-    for (let z = max(0, ~~cz - r); z <= min(side - 1, ~~cz + r); z++)
-      for (let x = max(0, ~~cx - r); x <= min(side - 1, ~~cx + r); x++) {
-        const a = x + 0.5 - cx,
-          b = z + 0.5 - cz,
-          d = ((a * c - b * s) / w) ** 2 + ((a * s + b * c) / h) ** 2
-        if (d < 34) dat[x + z * side] *= 1 - 0.61 * exp(-d * 0.118)
+  if (!multi) return new T.Mesh(g, material)
+  // Partition the original grid after computing normals. Shared edges stay
+  // bit-identical and BatchedMesh only submits visible patches in one multi-draw.
+  const tiles = 16,
+    side = n / tiles,
+    stride = side + 1
+  const soil = new T.BatchedMesh(tiles * tiles, tiles * tiles * stride * stride, n * n * 6, material)
+  soil.sortObjects = false
+  const patch = new T.PlaneGeometry(1, 1, side, side)
+  for (let iz = 0; iz < n; iz += side)
+    for (let ix = 0; ix < n; ix += side) {
+      for (const name of ['position', 'normal', 'uv']) {
+        const dst = patch.attributes[name],
+          src = g.attributes[name]
+        for (let z = 0; z < stride; z++) {
+          const first = ((iz + z) * (n + 1) + ix) * src.itemSize
+          dst.array.set(
+            src.array.subarray(first, first + stride * src.itemSize),
+            z * stride * src.itemSize,
+          )
+        }
       }
-  }
+      patch.computeBoundingSphere()
+      patch.computeBoundingBox()
+      soil.addInstance(soil.addGeometry(patch))
+    }
+  return soil
+}
+function groundTexture(dat) {
+  const side = dat.length === 1 ? 1 : 2048
   const t = new T.DataTexture(dat, side, side, T.RedFormat)
   t.generateMipmaps = true
   t.minFilter = T.LinearMipmapLinearFilter
@@ -98,6 +93,7 @@ function asset(kind, d) {
   return stuff(kind, d)
 }
 export function world(canvas) {
+  const prepared = preparation()
   const mobile = matchMedia('(pointer:coarse)').matches
   const context = canvas.getContext('webgl2', {
     alpha: false,
@@ -114,6 +110,10 @@ export function world(canvas) {
     powerPreference: 'high-performance',
     preserveDrawingBuffer: false,
   })
+  const meter =
+    location.hostname === '127.0.0.1' && new URLSearchParams(location.search).has('passes')
+      ? passTimings(context)
+      : null
   gl.info.autoReset = false
   const scene = new T.Scene(),
     trails = new T.Scene(),
@@ -176,7 +176,10 @@ export function world(canvas) {
   sky.frustumCulled = false
   sky.renderOrder = 22
   scene.add(sky)
-  const soil = new T.Mesh(landscape(), material(terrainVertex, frag, { SOIL: 1 }))
+  const soil = landscape(
+    material(terrainVertex, frag, { SOIL: 1 }),
+    gl.extensions.has('WEBGL_multi_draw'),
+  )
   soil.renderOrder = 1
   scene.add(soil)
   let world,
@@ -207,6 +210,8 @@ export function world(canvas) {
   const smooth = new T.WebGLRenderTarget(2, 2, {
     ...fmt,
     samples: Math.min(4, gl.capabilities.maxSamples),
+    resolveDepthBuffer: false,
+    resolveStencilBuffer: false,
   })
   const framed = new T.WebGLRenderTarget(2, 2, { ...fmt, depthBuffer: false })
   const velocity = new T.WebGLRenderTarget(2, 2, {
@@ -375,6 +380,7 @@ export function world(canvas) {
     let mats = matrices.get(type)
     if (!mats) {
       mats = [material(vertex, frag, flags), material(vertex, frag, { ...flags, SHADOW: 1 })]
+      mats[1].colorWrite = false
       if (flags.PERSON || flags.ANIMAL)
         mats.push(material(vertex, motionFragment, { ...flags, MOTION: 1 }))
       if (closed) for (const m of mats) m.side = T.FrontSide
@@ -389,13 +395,13 @@ export function world(canvas) {
     geo.index = template.model.index
     Object.assign(geo.attributes, template.model.attributes)
     const attrs = ['home', 'pose', 'tint', 'oldHome', 'oldAction', 'blendPose']
-    for (let j = 0; j < attrs.length; j++)
+    for (let j = 0; j < attr.stride / 4; j++)
       geo.setAttribute(attrs[j], new T.InterleavedBufferAttribute(attr, 4, j * 4))
     geo.instanceCount = 0
     return geo
   }
-  function instance(template, cap, dyn = false) {
-    const attr = new T.InstancedInterleavedBuffer(new Float32Array(cap * stride), stride, 1)
+  function instance(template, cap, dyn = false, width = stride) {
+    const attr = new T.InstancedInterleavedBuffer(new Float32Array(cap * width), width, 1)
     if (dyn) attr.setUsage(T.DynamicDrawUsage)
     const geom = attach(template, attr),
       m = new T.Mesh(geom, template.mats[0])
@@ -432,14 +438,36 @@ export function world(canvas) {
     if (n <= b.cap) return
     b.cap = 2 ** Math.ceil(Math.log2(n))
     const old = b.attr
-    b.attr = new T.InstancedInterleavedBuffer(new Float32Array(b.cap * stride), stride, 1)
+    b.attr = new T.InstancedInterleavedBuffer(new Float32Array(b.cap * old.stride), old.stride, 1)
     b.attr.array.set(old.array)
-    if (old.usage === T.DynamicDrawUsage) b.attr.setUsage(T.DynamicDrawUsage)
+    b.attr.setUsage(old.usage)
     for (const g of b.views.values()) {
       for (const a of Object.values(g.attributes))
         if (a.isInterleavedBufferAttribute && a.data === old) a.data = b.attr
       delete g._maxInstanceCount
     }
+  }
+  const combatMeshes = new Map()
+  function combatMesh(model, dd, warming = false) {
+    if (!warming && (!interactive || quality === 'photo' || quality === 'ultra')) return model
+    if (model.d > 1 || dd < (model.d === 1 ? 9.5 : 3.15)) return model
+    const key = model.d === 0 ? model.k : (specialists.includes(model.k) ? 'guard' : model.k) + '-mid'
+    const replacement = prepared.index(key)
+    if (!replacement) return model
+    let lighter = combatMeshes.get(model.key)
+    if (!lighter) {
+      // Preserve the original vertex streams, including facial expressions,
+      // grip bones, tangents and garment detail. Only the index buffer differs.
+      const g = model.model
+      if (g.attributes.position.count !== replacement.vertices || g.index.count !== replacement.original)
+        return model
+      const alt = new T.InstancedBufferGeometry()
+      Object.assign(alt.attributes, g.attributes)
+      alt.setIndex(new T.BufferAttribute(replacement.index, 1))
+      lighter = { ...model, key: model.key + 4096, model: alt }
+      combatMeshes.set(model.key, lighter)
+    }
+    return lighter
   }
   function level(k, dd, actor) {
     if (namedModels[k] && dd < 13) return get(k, 0, dd < 3.1)
@@ -481,8 +509,67 @@ export function world(canvas) {
   const hiddenCasters = instance(proxy, 384, true)
   dynamic.push(hiddenCasters)
   const cellPool = new Map()
+  const rankBatches = []
+  let ranker,
+    compact = false
+  const nativeReady = (
+    location.hostname === '127.0.0.1' && new URLSearchParams(location.search).has('cells')
+      ? Promise.resolve(null)
+      : ranks(rankKernel)
+  )
+    .then((native) => {
+      ranker = native
+    })
+    .catch(() => {
+      ranker = null
+    })
+  function showRanks(eye, far, lod) {
+    const dirty = ranker.visible(frustum, eye, far, lod, world.advance || 0, world.pressure || 0)
+    let first = 0
+    for (let k = 0; k < ranker.lengths.length; k++) {
+      const n = ranker.lengths[k]
+      let b = rankBatches[k]
+      if (!b && n) {
+        const model =
+          k === 9
+            ? get('far', 2)
+            : k === 8
+              ? get('guard', 2)
+              : get(k % 2 ? 'carrier' : 'guard', k >= 4 ? 1 : 0, k < 2)
+        // Unrigged formations have no velocity or pose blend attributes.
+        b = rankBatches[k] = instance(
+          model,
+          k === 9 ? 8192 : k === 8 ? 2048 : k >= 4 ? 256 : 32,
+          false,
+          k >= 8 ? 12 : stride,
+        )
+        b.attr.setUsage(T.DynamicDrawUsage)
+        b.m.renderOrder = k < 8 ? 0 : k === 8 ? 2 : 3
+      }
+      if (!b) continue
+      // The same attribute buffers are shared by photo mode and play.
+      if (n && (k === 2 || k === 3 || k === 6 || k === 7)) {
+        const base = get(k % 2 ? 'carrier' : 'guard', k >= 4 ? 1 : 0)
+        const selected = combatMesh(base, k >= 4 ? 12 : 3.6)
+        b.m.geometry = b.geom = variant(b, selected)
+      }
+      b.n = b.geom.instanceCount = n
+      b.visible = b.m.visible = n > 0
+      if (n && dirty & (1 << k)) {
+        capacity(b, n)
+        const width = b.attr.stride
+        b.attr.array.set(ranker.packed.subarray(first * stride, first * stride + n * width))
+        b.attr.clearUpdateRanges()
+        b.attr.addUpdateRange(0, n * width)
+        b.attr.needsUpdate = true
+      }
+      first += n
+    }
+  }
   function index() {
     actors.length = 0
+    compact = ranker?.index(world.entries) || false
+    if (!compact) for (const b of rankBatches) if (b) b.visible = b.m.visible = false
     for (const c of cells) {
       c.b.m.visible = c.b.visible = false
       c.b.n = 0
@@ -558,6 +645,10 @@ export function world(canvas) {
     moving.length = 0
     for (const c of cells) {
       const { b, k, radius: r } = c
+      if (compact && (k === 'guard' || k === 'carrier')) {
+        b.visible = b.m.visible = false
+        continue
+      }
       const x = c.x - eye.x,
         y = c.y - eye.y,
         z = c.z - eye.z,
@@ -573,6 +664,7 @@ export function world(canvas) {
       b.geom.instanceCount = b.n
       b.visible = b.m.visible = true
     }
+    if (compact) showRanks(eye, far, lod)
     for (const b of dynamic) b.n = 0
     for (const e of actors) {
       if (e.hidden) continue
@@ -586,7 +678,7 @@ export function world(canvas) {
       bodyBounds.center.set(e.x, e.y + 0.96, e.z)
       const inFrame = frustum.intersectsSphere(bodyBounds)
       if (!inFrame && d > 28) continue
-      const b = inFrame ? actorBatch(level(e.kind, d / lod, true)) : hiddenCasters
+      const b = inFrame ? actorBatch(combatMesh(level(e.kind, d / lod, true), d)) : hiddenCasters
       capacity(b, b.n + 1)
       const i = b.n++,
         j = i * stride,
@@ -633,7 +725,8 @@ export function world(canvas) {
     }
   }
   async function warm() {
-    await surfacesReady
+    await Promise.all([surfacesReady, nativeReady])
+    await prepared.ready()
     const scratch = new T.Scene()
     const attr = new T.InstancedInterleavedBuffer(new Float32Array(stride), stride, 1)
     const seen = new Set()
@@ -641,7 +734,19 @@ export function world(canvas) {
       for (const dist of [1, 3.6, 8, 22, 29, 38, 61, 98]) {
         const model = level(k, dist, false)
         if (!model) continue
-        if (person.has(k)) actorBatch(model)
+        if (person.has(k)) {
+          actorBatch(model)
+          if (dist === 3.6 || dist === 8 || dist === 22) {
+            const lighter = combatMesh(model, Math.max(dist, model.d === 1 ? 12 : 0), true)
+            if (lighter !== model) {
+              const b = actorBatch(lighter)
+              b.geom.instanceCount = 1
+              const mesh = new T.Mesh(b.geom, lighter.mats[0])
+              mesh.frustumCulled = false
+              scratch.add(mesh)
+            }
+          }
+        }
         for (const m of model.mats)
           if (!seen.has(m)) {
             seen.add(m)
@@ -653,7 +758,8 @@ export function world(canvas) {
           }
       }
     }
-    for (const m of [sky, soil, sparks.mesh, ribbons.mesh, screen])
+    scratch.add(soil)
+    for (const m of [sky, sparks.mesh, ribbons.mesh, screen])
       scratch.add(new T.Mesh(m.geometry, m.material))
     for (const target of [rt, broad]) gl.initRenderTarget(target)
     await gl.compileAsync(scratch, cam)
@@ -665,6 +771,7 @@ export function world(canvas) {
       gl.render(scratch, cam)
       gl.setRenderTarget(null)
     }
+    scene.add(soil)
     warmTarget.dispose()
     // Portrait and temporal passes have their own programs. Exercise both before
     // enabling the title controls, even on a non-temporal initial preset.
@@ -742,7 +849,7 @@ export function world(canvas) {
     if (!wide)
       for (const b of dynamic) {
         if (!b.n || (b.d > 1 && b !== hiddenCasters)) continue
-        shadowBucket(b, b.d === 0 ? get('guard', 1) : proxy)
+        shadowBucket(b, b.d === 0 ? combatMesh(get('guard', 1), b.k.startsWith('hero') ? 0 : 12) : proxy)
       }
     gl.setRenderTarget(target)
     gl.render(scene, light)
@@ -770,8 +877,12 @@ export function world(canvas) {
     uniforms.act.value = act
     uniforms.night.value = +(act === 1)
     uniforms.mourning.value = +(act === 2)
-    uniforms.printMap.value?.dispose()
-    uniforms.printMap.value = footprints(world.entries)
+    prepared.change(world, veil, (pixels) => {
+      const data = pixels || new Uint8Array([255])
+      if (uniforms.printMap.value?.image.data === data) return
+      uniforms.printMap.value?.dispose()
+      uniforms.printMap.value = groundTexture(data)
+    })
     dirty = true
   }
   function resize(q = quality) {
@@ -843,9 +954,12 @@ export function world(canvas) {
     uniforms.advance.value = world.advance || 0
     uniforms.pressure.value = world.pressure || 0
     batch(t)
+    meter?.boundary('batch')
     if (!portrait) contact.update(t, cam.position, moving, dirty)
+    meter?.boundary('feet', 'shadows')
     shadows(true, sun)
     if (cam.position.y < 37) shadows(false, sun)
+    meter?.boundary('shadows')
     sparks.draw(world, cam.position, t, raw.y)
     ribbons.draw(world, cam.position)
     dirty = false
@@ -864,6 +978,7 @@ export function world(canvas) {
       return
     }
     if (framed.width > 2) framed.setSize(2, 2)
+    meter?.boundary('effects', temporal ? 'motion' : 'scene')
     if (temporal) {
       if (color.width !== raw.x || color.height !== raw.y) color.setSize(raw.x, raw.y)
       velocity.setSize(Math.ceil(raw.x * 0.5), Math.ceil(raw.y * 0.5))
@@ -872,17 +987,23 @@ export function world(canvas) {
       gl.setRenderTarget(velocity)
       gl.setClearColor(0, 0)
       gl.render(trails, cam)
+      meter?.boundary('motion', 'scene')
       gl.setClearColor(0, 1)
       gl.setRenderTarget(color)
       gl.render(scene, cam)
+      meter?.boundary('scene', 'light')
       const light = lightField.draw(cam, color, world.act)
-      film(resolve.resolve(), display.x, display.y, world.act, 0.48, light)
+      meter?.boundary('light', 'resolve')
+      const resolved = resolve.resolve()
+      meter?.boundary('resolve', 'film')
+      film(resolved, display.x, display.y, world.act, 0.48, light)
     } else {
       const target = quality === 'photo' ? color : smooth
       if (target === smooth && color.width > 2) color.setSize(2, 2)
       target.setSize(w, h)
       gl.setRenderTarget(target)
       gl.render(scene, cam)
+      meter?.boundary('scene', 'film')
       film(
         target.texture,
         w,
@@ -892,6 +1013,7 @@ export function world(canvas) {
         target === color ? lightField.draw(cam, color, world.act) : null,
       )
     }
+    meter?.boundary('film')
   }
   function photograph(t, age) {
     const dest = document.createElement('canvas')
@@ -915,6 +1037,7 @@ export function world(canvas) {
   }
   return {
     gl,
+    meter,
     cam,
     draw,
     resize,
@@ -950,6 +1073,9 @@ export function world(canvas) {
         cost,
         ambientPass: temporal,
         estimatedTextureMiB: +(sizes.materialMiB + (persistent + targets + bloom) / 1048576).toFixed(2),
+        preparation: prepared.info(),
+        terrainMultiDraw: !!soil.isBatchedMesh,
+        ranks: compact ? { ...ranker.report } : null,
         cells: cells.length,
         shaders: gl.info.programs.length,
         prewarmed,

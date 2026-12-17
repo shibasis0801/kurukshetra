@@ -39,7 +39,8 @@ export function pages(tab, a, game, cfg, record, dead) {
    )
    .join('')}
  <h3>Touch and controller</h3><p>Drag the left circle to move and the right side to look. Pinch to zoom. The context button switches between Lock, Carry and Drop. Tap Heavy for a stronger attack or hold it to draw as Arjuna. On a controller, move and look with the two sticks. Use X to strike, RT for Heavy, A to dodge, B to carry, Y to rally, LB to guard and RB for your power. Press the right stick to lock on, D-pad up for sight, and Start to pause.</p>`
-  if (tab === 'settings')
+  if (tab === 'settings') {
+    const graphics = a.stats()
     return `<h2>Picture and sound</h2><label>Graphics<select id="quality">${[
       ['auto', 'Adaptive'],
       ['ultra', 'Fidelity'],
@@ -52,10 +53,14 @@ export function pages(tab, a, game, cfg, record, dead) {
       )
       .join('')}</select></label>
  <small>Live play follows the display up to 4K. Use ${keyName(cfg.keys.photo)} for a tiled 8K photograph.</small>
- <details><summary>Advanced display settings</summary>${line('Scene samples', a.samples.join(' × '))}${line('Reconstruction', a.reconstructionSize.join(' × '))}${line('Output', a.size.join(' × '))}${line('Surface maps loaded', a.installed.length + ' / 4')}</details>
+ <details><summary>Advanced display settings</summary>${line('Scene samples', a.samples.join(' × '))}${line('Reconstruction', a.reconstructionSize.join(' × '))}${line('Output', a.size.join(' × '))}${line('Surface maps loaded', a.installed.length + ' / 4')}${line('Texture format', graphics.format === 'fallback' ? 'Standard images' : graphics.format)}${line('Army visibility', graphics.ranks ? 'C++ · WebAssembly SIMD' : 'JavaScript')}${line('Ground', graphics.terrainMultiDraw ? 'Multi-draw' : 'Single mesh')}${line('Texture and target estimate', Math.round(graphics.estimatedTextureMiB) + ' MiB')}</details>
  <label>Volume<input id="volume" type="range" min="0" max="1.25" step=".01" value="${cfg.volume}"></label>
  <label>Look sensitivity<input id="sensitivity" type="range" min=".25" max="2.9" step=".05" value="${cfg.sensitivity}"></label>
  ${[
+   ...(matchMedia('(any-pointer: fine)').matches && document.body.requestPointerLock
+     ? [['rawMouse', 'Raw mouse input when available']]
+     : []),
+   ...(navigator.wakeLock ? [['keepAwake', 'Keep the screen awake during battle']] : []),
    ['subtitles', 'Subtitles'],
    ['narrate', 'Sanjaya narration · local English voice when available'],
    ['reduced', 'Reduced motion'],
@@ -68,6 +73,7 @@ export function pages(tab, a, game, cfg, record, dead) {
    )
    .join('')}
  <small>Changing the covering preference takes effect at the next phase or retry.</small>`
+  }
   if (tab === 'roll') {
     let rows = a.world.divisions
     const sum = (s, k, i) =>
@@ -102,7 +108,7 @@ export function pages(tab, a, game, cfg, record, dead) {
  <h3>People & motion</h3><p>${link('https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html', 'MakeHuman Community')} core geometry and system skins, CC0. Adapted MPFB facial morphs, expression data and material maps from our Akbar project. Mika Suominen · ${link('https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html', 'Faceunits 01 and Visemes 01')}. CC0 facial maps by ${link('https://static.makehumancommunity.org/assets/assetpacks/skins01.html', 'CutOff3D')} and ${link('https://static.makehumancommunity.org/assets/assetpacks/skins02.html', 'Mindfront')}. Compressed surfaces encoded with ${link('https://github.com/ARM-software/astc-encoder', 'Arm ASTC Encoder')}. The brass finish uses a crop of Rico Cilliers’ scanned vessel. Motion data from the ${link('https://mocap.cs.cmu.edu/', 'Carnegie Mellon University Motion Capture Database')}, recorded with funding from NSF EIA-0196217. New clothing, regalia, animals, vehicles and battle animation for this game.</p>
  <h3>Scans, materials & sky</h3><small>${link('https://polyhaven.com/license', 'Poly Haven · CC0')}. Geometry simplified and textured for real time. Sky reoriented and graded.</small><ul>${resources.map((a) => '<li>' + ph(...a) + '</li>').join('')}</ul>
  <h3>Score</h3><p>Original music for the morning, moonrise and the last stand. Flute, violin, harp and cello notes from ${link('https://github.com/sgossner/VSCO-2-CE', 'Versilian Studios Chamber Orchestra 2 · Community Edition')}, CC0. Recorded by Sam Gossner and Simon Dalzell. Sample editing by Elan Hickler of Soundemote. Additional field sounds adapted from Akbar, with ${link('https://freesound.org/people/nickcase/sounds/552692/', 'nickcase · crowd')} and ${link('https://freesound.org/people/craigsmith/sounds/483355/', 'craigsmith · timber')} under CC0.</p><h3>Field recordings</h3><small>Freesound · CC0. The four conch identities and Bhishma’s opening call are interpretations made from two recordings. Layered movement, impacts, breath and elephant calls use original sound design. The Kuru captains are fictional opponents.</small><ul>${fx.map(([by, id, n]) => '<li>' + link('https://freesound.org/people/' + by + '/sounds/' + id + '/', n) + ' · ' + by + '</li>').join('')}</ul>
- <h3>Production</h3><p>Built on ${link('THREE-LICENSE.txt', 'Three.js')}. Motion pipeline, ambient occlusion with the Jimenez multi-bounce approximation, temporal reconstruction, processed materials and input design adapted from our Konark and Akbar games. Offline processing with meshoptimizer, scikit-image, FFmpeg and Sharp. Type under the SIL Open Font License, ${link('fonts/cinzel.txt', 'Cinzel')}, ${link('fonts/cormorant-garamond.txt', 'Cormorant Garamond')} and ${link('fonts/manrope.txt', 'Manrope')}.</p>`
+ <h3>Production</h3><p>Built on ${link('THREE-LICENSE.txt', 'Three.js')} with ${link('MESHOPT-LICENSE.txt', 'meshoptimizer by Arseny Kapoulkine')} for mesh simplification and compression. Motion pipeline, ambient occlusion with the Jimenez multi-bounce approximation, temporal reconstruction, processed materials and input design adapted from our Konark and Akbar games. Offline processing with meshoptimizer, scikit-image, FFmpeg and Sharp. Type under the SIL Open Font License, ${link('fonts/cinzel.txt', 'Cinzel')}, ${link('fonts/cormorant-garamond.txt', 'Cormorant Garamond')} and ${link('fonts/manrope.txt', 'Manrope')}.</p>`
   return `<h2>${dead ? 'You have fallen' : game ? game.stats.name + ' · ' + title : 'One road through the war'}</h2><p>${dead ? 'Return to this phase with your strength restored. People already carried to safety stay safe.' : game?.finished ? 'The road is safe for now. Walk the field or continue.' : 'Hold the crossing for the Pandava host. Break the opposing advance, rally your companions and bring the wounded to the water stop. One mission carries you from the first conch to the last silence.'}</p>
  ${game ? line('People brought to safety', record.saved.length) + line('Timed guards', game.parries) + line('Morale', Math.round(game.morale) + '%') : ''}
  <p>Click to strike, hold the right button to guard. Dodge with Space. Use E near a wounded person, then follow the gold marker. Use G to survey the field.</p><small>Content includes fallen people and animals. More coverings are available in Settings.</small>`

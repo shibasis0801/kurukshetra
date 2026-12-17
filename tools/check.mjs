@@ -79,6 +79,20 @@ try {
     hasTouch: mobile,
     deviceScaleFactor: 1,
   })
+  const legacy = args.includes('fallback')
+  if (legacy) {
+    assert.ok(!remote, 'Fallback injection is for local builds')
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'Worker', { value: undefined })
+      Object.defineProperty(window, 'WebAssembly', { value: undefined })
+      const proto = WebGL2RenderingContext.prototype
+      const get = proto.getExtension
+      proto.getExtension = function (name) {
+        if (name === 'WEBGL_multi_draw') return null
+        return get.call(this, name)
+      }
+    })
+  }
   if (args.includes('speakerless')) {
     // A locked worker's default audio device can stall the Web Audio clock.
     // Chromium still mixes the game in real time to a non-hardware sink.
@@ -160,7 +174,11 @@ try {
   if (args.includes('retry')) {
     await page.route('**/art/diff.jpg', (route) => route.abort(), { times: 1 })
   }
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 })
+  const modes = args.filter((a) => ['passes', 'cells'].includes(a))
+  await page.goto(modes.length && !remote ? url + '/?' + modes.join('&') : url, {
+    waitUntil: 'domcontentloaded',
+    timeout: 45000,
+  })
   const shot = async (name) => {
     if (bench) return
     await shots.image(name, await page.screenshot({ type: 'jpeg', quality: 95 }))
@@ -172,7 +190,7 @@ try {
   const entry = await page.locator('script[type=module]').getAttribute('src')
   const shots = await capture(
     entry,
-    (remote ? 'public-' : '') +
+    (legacy ? 'fallback-' : remote ? 'public-' : '') +
       (tall
         ? 'rotated'
         : mobile
@@ -233,7 +251,22 @@ try {
     assert.equal((await report()).state, 'play')
     if (quality === 'ultra') await page.waitForFunction(() => window.game.report().hd === 4)
     const measured = []
-    const initialShaders = (await report()).diagnostics.prewarmed
+    const diag = (await report()).diagnostics
+    if (legacy) {
+      assert.equal(diag.preparation.meshes, 0)
+      assert.equal(diag.terrainMultiDraw, false)
+      assert.equal(diag.ranks, null)
+      assert.ok(diag.preparation.maps >= 1)
+    } else {
+      if (args.includes('cells')) assert.equal(diag.ranks, null)
+      else assert.ok(diag.ranks?.indexed > 7000 && diag.ranks.groups > 0, 'Missing native draw list')
+      if (args.includes('accelerated')) assert.equal(diag.terrainMultiDraw, true)
+      await page.waitForFunction(() => window.game.report().diagnostics.preparation.maps === 3, null, {
+        timeout: 9000,
+      })
+      assert.equal((await report()).diagnostics.preparation.meshes, 11)
+    }
+    const initialShaders = diag.prewarmed
     assert.equal((await report()).diagnostics.shaders, initialShaders, 'Shader compiled after warm-up')
     assert.ok((await report()).size[0] <= 3840)
     if (mobile && !bench) {
@@ -345,6 +378,20 @@ try {
       assert.ok((await page.locator('#content a').count()) >= 33)
       await page.locator('[data-page=settings]').click()
       await shot('settings')
+      if (!mobile) {
+        const raw = page.locator('#rawMouse')
+        if (await raw.count()) {
+          assert.ok(await raw.isChecked())
+          await raw.uncheck()
+          assert.equal(
+            await page.evaluate(
+              () => JSON.parse(localStorage.getItem('kurukshetra.road.v2.config')).rawMouse,
+            ),
+            false,
+          )
+          await raw.check()
+        }
+      }
       await page.locator('#exit').click()
       await page.locator('#continue').click()
       assert.ok((await report()).won >= saved.won)
@@ -424,6 +471,7 @@ try {
             const before = performance.now()
             drain()
             const leadingDrain = +(performance.now() - before).toFixed(1)
+            window.game.passTimings?.reset()
             let frames = [],
               previous = performance.now(),
               start = previous
@@ -446,6 +494,7 @@ try {
             frames.sort((a, b) => a - b)
             const pct = (p) => +frames[Math.floor((frames.length - 1) * p)].toFixed(1)
             return {
+              timings: window.game.passTimings?.report(),
               frames: frames.length,
               flushedFps,
               leadingDrain,
@@ -482,7 +531,10 @@ try {
         }
         measured.push({ ...r, ...result, gates })
         console.log('measured', JSON.stringify(measured.at(-1)))
-      } else console.log('Verified phase', i + 1, initial.quality, initial.size, initial.tri)
+      } else {
+        if (legacy) assert.equal(initial.diagnostics.preparation.maps, i + 1)
+        console.log('Verified phase', i + 1, initial.quality, initial.size, initial.tri)
+      }
       if (!bench && i === 1) {
         // A spatial voice can be scheduled before the synchronized score
         // starts. Check both on the audio clock, including after a scene cut.
@@ -505,6 +557,7 @@ try {
           (uncap ? '-uncapped' : '') +
           (monitor ? '-monitor' : '') +
           (sweep ? '-sweep' : '') +
+          modes.map((s) => '-' + s).join('') +
           (only ? '-' + only : '') +
           '.json',
         JSON.stringify(

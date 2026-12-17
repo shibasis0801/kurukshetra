@@ -3,6 +3,7 @@ import { world } from './view.js'
 import { v, clamp, ground, cos, sin, PI, ramp, mix, hypot, atan2, abs, max, min, rgb } from './base.js'
 import { chapters, eras, flags } from './field.js'
 import { input, bindings, keyName } from './input.js'
+import { screenAwake } from './play-session.js'
 import { sound } from './sound.js'
 import { battle, roster, campaigns } from './battle.js'
 import { pages } from './pages.js'
@@ -36,6 +37,8 @@ async function start() {
   const cfg = {
     volume: 0.83,
     sensitivity: 1,
+    rawMouse: true,
+    keepAwake: touch,
     subtitles: true,
     narrate: false,
     veil: false,
@@ -83,6 +86,7 @@ async function start() {
   stats.style =
     'position:fixed;bottom:2px;right:4px;background:#130d0b99;color:#fff0ce;padding:4px;font:11px monospace;pointer-events:none'
   document.body.append(stats)
+  const awake = screenAwake(navigator.wakeLock)
   const playing = () => state === 'play'
   function persist() {
     if (!run || run.hero.hp <= 0) return
@@ -97,6 +101,7 @@ async function start() {
       cam.updateProjectionMatrix()
     }
     state = k
+    awake(playing() && !document.hidden && cfg.keepAwake)
     for (let id of ['title', 'pick', 'hud', 'panel']) $(id).hidden = id !== (k === 'play' ? 'hud' : k)
     if (k !== 'play') {
       if (voicing) window.speechSynthesis?.cancel()
@@ -310,6 +315,8 @@ async function start() {
       'quality',
       'volume',
       'sensitivity',
+      'rawMouse',
+      'keepAwake',
       'reduced',
       'subtitles',
       'narrate',
@@ -500,7 +507,10 @@ async function start() {
   }).observe(document.body)
   for (const id of ['enter', 'continue', 'begin', 'resume'])
     $(id).addEventListener('click', requestLandscape, { capture: true })
-  addEventListener('pagehide', persist)
+  addEventListener('pagehide', () => {
+    awake(false)
+    persist()
+  })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && playing()) pause()
   })
@@ -666,6 +676,7 @@ async function start() {
     orbitStart = 0,
     reviewInput
   function frame(dt) {
+    app.meter?.begin()
     const input = io.sample(dt)
     if (!playing()) return
     const hero = run.hero
@@ -683,6 +694,7 @@ async function start() {
       cam.rotation.set(-tilt, yaw, 0, 'YXZ')
     } else {
       run.update(dt, input, heading, false)
+      app.meter?.boundary('simulation')
       if (run.lock) {
         const diff = atan2(hero.x - run.lock.x, hero.z - run.lock.z)
         yaw += angle(yaw, diff) * (1 - Math.exp(-dt * 8.9))
@@ -782,10 +794,14 @@ async function start() {
           0.108 +
           [0.246, -0.334, 0.16, -0.252][record.role] +
           (cfg.reduced ? 0 : sin(time * 0.52) * 0.091)
-      } else frame(dt)
+      } else {
+        frame(dt)
+        app.meter?.boundary('cameraAudio')
+      }
       app.draw(time, age, state === 'pick')
       if (playing()) {
         updateHud()
+        app.meter?.boundary('hud')
         if (now - sceneStart > 1150) app.tune(ms)
       }
       if (!ready) {
@@ -853,6 +869,7 @@ async function start() {
   })
   // Local review only. Capture this canvas and its own sound graph.
   if (location.hostname === '127.0.0.1') {
+    game.passTimings = app.meter
     game.orbit = (on, driver) => {
       reviewInput = on ? driver : null
       orbitStart = on ? performance.now() : 0

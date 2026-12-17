@@ -14,7 +14,17 @@ for (let trial = 1; trial <= 3; trial++)
     for (let phase = 0; phase < 3; phase++) {
       const result = spawnSync(
         process.execPath,
-        ['tools/check.mjs', 'bench', preset, 'monitor', 'uncapped', 'sweep', 'minute', 'phase=' + phase],
+        [
+          'tools/check.mjs',
+          'bench',
+          preset,
+          'monitor',
+          'uncapped',
+          'sweep',
+          'minute',
+          'phase=' + phase,
+          ...(process.argv.includes('speakerless') ? ['speakerless'] : []),
+        ],
         { stdio: 'inherit', timeout: 160000 },
       )
       if (result.error) throw result.error
