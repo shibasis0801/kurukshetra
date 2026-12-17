@@ -104,7 +104,7 @@ export function portrait(f, kind, role, bodyCount) {
       hair,
       10,
     )
-  const locks = hero ? 49 : 14
+  const locks = hero ? 54 : 14
   for (let i = 0; i < locks; i++) {
     let a = ((i + 0.5) / locks - 0.5) * 3.76,
       phi = rand() * tau
@@ -114,8 +114,8 @@ export function portrait(f, kind, role, bodyCount) {
       0.071 * (1 - cos(a))
     const shade = aged && rand() > 0.76 ? 0x675a49 : rand() > 0.7 ? 0x39251f : hair
     f.sheet(
-      hero ? 6 : 3,
-      hero ? 17 : 5,
+      hero ? 4 : 3,
+      hero ? 13 : 5,
       (u, t) => {
         const w = (hero ? 0.026 : 0.03) * (1 - t ** 4)
         const wave = 0.004 * sin(14 * t + phi) * t
@@ -133,6 +133,27 @@ export function portrait(f, kind, role, bodyCount) {
       hero ? 10.0625 : 10,
     )
   }
+  // Lay the temple hair along the skull, between the diadem and the ear.
+  if (hero)
+    for (const side of [-1, 1])
+      for (let row = 0; row < 17; row++) {
+        const a = row / 16,
+          len = 0.074 + 0.041 * a + rand() * 0.012
+        f.sheet(
+          2,
+          6,
+          (u, t) => {
+            const angle = 1.55 + 0.69 * a + 0.13 * t + 0.12 * (u - 0.5) + 0.021 * sin(t * 6 + row)
+            return [
+              side * (0.082 + 0.003 * sin(12 * t + row)) * sin(angle),
+              1.674 - t * len + 0.022 * a,
+              -0.014 + 0.105 * cos(angle) + 0.016 * t,
+            ]
+          },
+          row % 6 ? hair : 0x473126,
+          10.0625,
+        )
+      }
   if (woman) return
   // Fit each lock of facial hair to the individual jaw, including its morph.
   const roots = []
@@ -146,29 +167,39 @@ export function portrait(f, kind, role, bodyCount) {
   const beard = role === 1 || aged
   function tuft(x, y, length, dx, w, col, lip) {
     let best = 0.01,
-      z = -0.12
+      z = -0.12,
+      total = 0,
+      height = 0
     for (const [px, py, pz] of roots) {
       const d = (px - x) ** 2 + (py - y) ** 2
+      if (d < 0.000124) {
+        const w = 1 / (d + 0.000007) ** 2
+        total += w
+        height += w * pz
+      }
       if (d < best) {
         best = d
         z = pz
       }
     }
-    if (best > 0.00017) return
+    if (best > 0.000076 || !total) return
+    z = height / total
+    const slope = Math.sign(x) * Math.min(1.88, abs(x) * 16)
+    const variation = rand()
     f.sheet(
-      3,
-      hero ? 5 : 3,
+      2,
+      hero ? 4 : 3,
       (u, t) => {
         const s = (u - 0.5) * w * (1 - (lip ? 0.77 : 0.43) * t) * (0.66 + 0.34 * ramp(0, 0.23, t))
         return [
-          x + s + dx * t + 0.0011 * sin(x * 870 + 8 * t) * t,
+          x + s + dx * t + 0.00087 * sin(x * 870 + 9 * t + variation * 6) * t,
           y + 0.002 - length * t + (lip ? 0.003 * t * t : 0),
           z +
-            0.002 -
-            0.001 * sin(PI * u) -
-            (0.006 + length * 0.14) * sin(PI * t) +
-            0.006 * t * t +
-            Math.sign(x) * s * 0.6,
+            0.0014 -
+            0.0005 * sin(PI * u) -
+            (0.0038 + 0.0016 * variation + length * 0.154) * sin(t * PI * 0.83) +
+            (0.002 + variation * 0.005) * t * t +
+            slope * (s + dx * t * 0.48),
         ]
       },
       col,
@@ -176,17 +207,17 @@ export function portrait(f, kind, role, bodyCount) {
     )
   }
   if (beard) {
-    for (let i = 0; i < (hero ? 252 : 65); i++) {
+    for (let i = 0; i < (hero ? 460 : 65); i++) {
       const x = (rand() - 0.5) * (role === 1 ? 0.148 : 0.135),
         q = abs(x) / 0.073
-      const y = 1.492 + 0.039 * q * q + rand() * (0.03 + 0.024 * q)
+      const y = 1.49 + 0.053 * q * q + rand() * (0.027 + 0.012 * q)
       if (y > 1.52 && abs(x) < 0.025) continue
       tuft(
         x,
         y,
         (0.022 + rand() * 0.011) * (role === 1 ? 1.2 : 0.84),
-        -x * 0.17 + 0.003 * sin(i),
-        0.01 + rand() * 0.005,
+        -x * 0.061 + 0.0021 * sin(i),
+        hero ? 0.0041 + rand() * 0.0048 : 0.011,
         aged && rand() > 0.58 ? 0x655244 : hair,
         false,
       )
@@ -201,9 +232,9 @@ export function portrait(f, kind, role, bodyCount) {
         tuft(
           x,
           1.552 + 0.003 * rand() - 0.01 * t * t,
-          0.012 + rand() * 0.005,
-          s * (0.009 + 0.004 * t),
-          0.0049,
+          0.01 + rand() * 0.005,
+          s * (0.008 + 0.007 * t),
+          0.0038,
           aged && rand() > 0.57 ? 0x78675a : hair,
           true,
         )

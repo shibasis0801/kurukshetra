@@ -359,12 +359,31 @@ export function vehicle(kind, d) {
     return f.geometry()
   }
 
+  if (kind === 'team' && d < 2)
+    for (let j = 0; j < 4; j++) {
+      const end = 1.009 * (j - 1.5)
+      for (const side of [-1, 1]) {
+        const path = Array.from({ length: 13 }, (_, i) => {
+          const t = i / 12
+          return [
+            0.49 + t * (4.065 + 0.144 * cos(j * 2)),
+            1.832 - 0.306 * t - 0.118 * sin(PI * t),
+            -0.301 + side * 0.152 + t * (end + 0.009),
+          ]
+        })
+        f.line(path, 0.011, 0x6b401d, 5)
+        for (let i = 4; i < 12; i += 4) f.oval(...path[i], 0.019, 0.017, 0.017, brass, 1, 0, 0, 0, 6)
+      }
+    }
   f.box(0, 0.864, 0, 1.57, 0.158, 1.764, wood)
   f.rod([0, 0.731, -1.27], [0, 0.731, 1.27], 0.104, wood)
   for (let s of [-1, 1]) {
     {
       f.at(0, 0.734, s * 1.015)
+      const first = f.count
       wheel(f, 0.676, d)
+      // A negative U tags the rolling rim and spokes, leaving the fixed axle alone.
+      for (let i = first; i < f.count; i++) f.u[i * 2] -= 4
       f.at()
     }
     f.box(0, 1.311, 0.839 * s, 1.56, 0.774, 0.089, wood)
@@ -552,7 +571,37 @@ export function stuff(kind, d) {
       }
     }
     if (d > 0) {
-      foliage(0, -0.12, 0, 12.887, 9.884, 1.57, 1)
+      // Offset leaning boughs and cupped crown surfaces, also seen from above.
+      f.rod([0, -0.25, 0], [0.2, 6.9, -0.26], 0.34, 0x4a3729, 0, 0.14, 6)
+      for (let j = 0; j < (d === 1 ? 6 : 4); j++) {
+        const a = j * 2.4,
+          r = j ? 2.41 + rng(442 + j)() : 0
+        const x = r * cos(a),
+          z = r * sin(a),
+          y = (j ? 4 : 6.2) + 0.73 * sin(3 * a)
+        foliage(x, y - 1.4, z, 5.2, 5.26, a, j % 3)
+        const start = f.count
+        f.sheet(
+          4,
+          4,
+          (u, v) => {
+            const dx = u - 0.5,
+              dz = v - 0.5
+            return [
+              x + dx * 6.68,
+              y + 3.07 - 5.38 * (dx * dx + dz * dz) + 0.71 * sin(a) * dx,
+              z + dz * 6.68,
+            ]
+          },
+          white,
+          7,
+          true,
+        )
+        for (let i = start; i < f.count; i++) {
+          f.u[i * 2] = ((j % 3) + 0.017 + 0.964 * f.u[i * 2]) / 3
+          f.u[i * 2 + 1] = (0.017 + 0.964 * f.u[i * 2 + 1]) / 3
+        }
+      }
       return f.geometry()
     }
     function branch(x, y, z, w, a, l, b, k) {

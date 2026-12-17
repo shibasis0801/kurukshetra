@@ -72,10 +72,20 @@ function footprints(list) {
   t.needsUpdate = true
   return t
 }
+const namedModels = { krishna: 'prince', gandhari: 'woman' }
 const specialists = ['lancer', 'brute', 'archer']
-const person = new Set([...units, ...specialists, 'hero0', 'hero1', 'hero2', 'hero3'])
+const person = new Set([
+  ...units,
+  ...Object.keys(namedModels),
+  ...specialists,
+  'hero0',
+  'hero1',
+  'hero2',
+  'hero3',
+])
 function asset(kind, d) {
   if (kind.startsWith('rest-')) return recumbent(kind === 'rest-elephant', d)
+  if (namedModels[kind] && d > 0) return baked(namedModels[kind], d - 1)
   if (goods.has(kind)) return baked(kind, d)
   if (kind === 'far') return baked('guard', 2)
   if (specialists.includes(kind) && d > 0) return baked('guard', d - 1)
@@ -83,7 +93,7 @@ function asset(kind, d) {
   if (person.has(kind)) return human(kind, d)
   if (kind === 'horse' || kind === 'elephant') return mount(kind === 'elephant', d)
   if (kind === 'standard') return standard(d)
-  if (['wagon', 'wheel', 'ruin'].includes(kind)) return vehicle(kind, d)
+  if (['wagon', 'team', 'wheel', 'ruin'].includes(kind)) return vehicle(kind, d)
   return stuff(kind, d)
 }
 export function world(canvas) {
@@ -284,6 +294,7 @@ export function world(canvas) {
     prewarmed = 0
   const types = [
     ...specialists,
+    ...Object.keys(namedModels),
     'guard',
     'carrier',
     'prince',
@@ -302,6 +313,7 @@ export function world(canvas) {
     'tree',
     'standard',
     'wagon',
+    'team',
     'ruin',
     'wheel',
     'tuft',
@@ -424,6 +436,7 @@ export function world(canvas) {
     }
   }
   function level(k, dd, actor) {
+    if (namedModels[k] && dd < 13) return get(k, 0, dd < 3.1)
     if (k.startsWith('hero')) return get(k, 0)
     if (specialists.includes(k) && dd < 15) return get(k, 0, dd < 3.1)
     if (person.has(k))
@@ -438,7 +451,8 @@ export function world(canvas) {
     if (k === 'horse' || k === 'elephant' || k.startsWith('rest-'))
       return get(k, dd < 15 ? 0 : dd < 46 ? 1 : 2)
     if (k === 'standard') return get(k, dd < 21 ? 0 : dd < 72 ? 1 : 2)
-    if (k === 'wheel' || k === 'wagon' || k === 'ruin') return get(k, dd < 11 ? 0 : dd < 36 ? 1 : 2)
+    if (k === 'team' || k === 'wheel' || k === 'wagon' || k === 'ruin')
+      return get(k, dd < 11 ? 0 : dd < 36 ? 1 : 2)
     if (k === 'disc' || k === 'kit') return dd > 84 ? null : get(k, dd > 11 ? 1 : 0)
     if (k === 'cover') return dd > 188 ? null : get(k, dd < 16 ? 0 : 1)
     return get(k, dd > 27 ? 1 : 0)

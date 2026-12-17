@@ -297,16 +297,16 @@ export function field(act, veil = false) {
     )
   }
   if (first) {
-    team('wagon', 0, 0, 0xb53712)
+    team('wagon', 0, 0, 0xb53712).model = 'team'
     named(2, team('prince', -0.273, 0.314, 0x982815, 1.082, 0.938, -1.74))
-    team('prince', 0.323, -0.302, 0xef9b1e, 1.026, 0.92, -1.46)
+    team('prince', 0.323, -0.302, 0xef9b1e, 1.026, 0.92, -1.46).model = 'krishna'
     for (let j = 0; j < 4; j++)
       team('horse', 3.33 + 0.144 * cos(j * 2), 1.009 * (j - 1.5), 0xfff9ed, 0.94)
-    banner(cx - 0.781, cz + 0.176, 0xdb3a0b, 1.14, false, 3, 0.78)
+    banner(cx - 0.781, cz + 0.176, 0xdb3a0b, 1.14, false, 38, 0.78).data[7] = 3
   } else {
     put('ruin', cx, cz, az, 1, 0xb63616, 0.673)
     put('wheel', cx + 0.6, cz + 1.46, 0.61, 1, white, 1.55, 0, 0, 0.137)
-    banner(cx - 0.781, cz + 0.176, 0xdf4311, 1.14, true, 3)
+    banner(cx - 0.781, cz + 0.176, 0xdf4311, 1.14, true, 38)
   }
   for (let i of [-1, 1]) {
     const c = colors[i === 1 ? 12 : 3]
@@ -373,12 +373,13 @@ export function field(act, veil = false) {
     put('horse', 3.9, -4.62, 0.591, 1, 0xbc9e7b, 1.57, late ? 0 : 2)
     put('horse', -2.9, -10.62, 0.31, 1, 0x967248, -1.57)
     if (late) {
-      named(3, put('woman', -1.77, -3.378, -2.42, 1.018, 0xe9dbc5))
+      named(3, put('woman', -1.77, -3.378, -2.42, 1.018, 0xe9dbc5)).model = 'gandhari'
       named(9, put('woman', -2.928, -4.623, -1.07, 0.974, 0x702024))
       named(10, put('woman', -0.96, -6.231, 1.02, 1.002, 0xdfb87c))
       const living = ['Yudhishthira', 'Bhima', 'Arjuna', 'Nakula', 'Sahadeva', 'Krishna', 'Satyaki']
       for (let i = 0; i < 7; i++) {
         const e = put('prince', -6.78 + i * 1.216, -13.41 + sin(i), PI - 0.28, 1, colors[i])
+        if (i === 5) e.model = 'krishna'
         marks.push({ id: 45 + i, name: living[i], x: e.x, y: e.y + 1.48, z: e.z, entity: e })
       }
       for (let i = 0; i < 80; i++)

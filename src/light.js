@@ -76,6 +76,13 @@ void main(){
  st=uv;base=pigment.rgb;material=pigment.w;
  origin=home.xyz;seed=pose.y;device=tint.w;
  float tilt=pose.z,alive=1.-step(.1,abs(tilt)),phase=time+seed*22.,k=pose.w;
+ // A synchronized roll to the edge of the field. World-space end points agree
+ // with the obstacles when the conch sequence gives way to combat.
+ if(k==3.&&act<.5){
+   float roll=1.74*(1.-smoothstep(.46,4.05,age));
+   origin.xz-=roll*vec2(.79728,-.60359);
+   if(uv.x< -2.5){p.xy=rot(-roll/.676)*(p.xy-vec2(0.,.734))+vec2(0.,.734);n.xy=rot(-roll/.676)*n.xy;st.x+=4.;}
+ }
  #ifdef HUMAN
  if(k==80.){
   float q=max(0.,advance-device),side=sign(home.x),move=min(7.,q);
@@ -102,6 +109,14 @@ void main(){
  }
 
  if(material==2.||material==3.||material==12.||material>=20.)base*=tint.rgb;
+ #ifdef HUMAN
+ #ifndef PLAYER
+ // Preserve each division's dye, with different natural fibres, metal and heights.
+ float kit=floor(seed*6.);
+ if(material==2.||material>=20.)base*=mix(vec3(.78,.74,.68),vec3(1.19,1.051,.97),kit*.2);
+ if(material==1.||material==6.)base=mix(base,vec3(.529,.478,.396),.55*step(3.,kit));
+ #endif
+ #endif
  if(material==21.){
   float sway=sin(10.*uv.y+3.*time+3.*position.x+5.*uv.x);
   p.z+=uv.y*uv.y*(.086+.084*sway+.188*float(k==1.||k>=28.));
@@ -189,10 +204,26 @@ void main(){
  #endif
  #ifdef ANIMAL
  if(alive>.5){
-  float q=sin(phase*.84)*.027*smoothstep(.65,1.7,p.x);
-  p.y+=q;
+  float fore=smoothstep(.11,.53,p.x);
+  float breathe=sin(phase*1.49);
+  float stride=k==3.?smoothstep(.28,1.,age)*(1.-smoothstep(3.38,4.14,age)):0.;
+  float legphase=age*5.12+3.14159*(step(.0,p.z)+fore)+seed*1.2;
+  float lift=sin(legphase);
+  float beat=(.026*sin(phase*.84)+stride*.05*sin(age*10.24))*smoothstep(.5,1.64,p.x);
+  p.y+=beat+.008*breathe*smoothstep(.36,1.3,p.y);
+  p.z*=1.+.014*breathe*(1.-fore)*smoothstep(.52,1.1,p.y);
+  #ifndef BIG
+  float leg=1.-smoothstep(.38,1.12,p.y);
+  p.x+=leg*stride*(.22*cos(legphase)+.052*max(0.,lift));
+  p.y+=leg*stride*.135*max(0.,lift);
+  p.z+=.041*sin(phase*1.65)*smoothstep(.67,1.05,p.x);
+  #endif
   #ifdef BIG
-  p.z+=smoothstep(2.25,2.94,p.x)*.136*sin(phase*1.4+p.y);
+  float trunk=smoothstep(1.91,2.78,p.x)*(1.-smoothstep(1.55,2.74,p.y));
+  p.z+=trunk*.261*sin(phase*1.63+p.y);
+  p.x+=trunk*.115*sin(phase*.841+p.y);
+  float ear=smoothstep(.55,.89,abs(p.z))*smoothstep(.61,1.44,p.x)*smoothstep(1.64,2.1,p.y);
+  p.x+=.24*ear*sin(phase*1.65+2.*p.y);
   #else
   p.z+=smoothstep(.8,1.3,-p.x)*.113*sin(phase*1.4+p.y);
   #endif
@@ -295,6 +326,7 @@ float filtered(highp sampler2DShadow atlas,mat4 projection,vec3 p,float nl){
 float shade(vec3 p,float nl){
  return min(filtered(shadowMap,lightMatrix,p,nl),filtered(broadMap,broadMatrix,p,nl));
 }
+float segment(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-d*sat(dot(p-a,d)/dot(d,d)));}
 float motif(vec2 uv,float code){
  vec2 z=(uv-vec2(.434,.5))*vec2(1.6,1.);
  float a=atan(z.y,z.x),r=length(z),k=5.+mod(code,7.);
@@ -302,6 +334,18 @@ float motif(vec2 uv,float code){
  float mark=min(abs(r-.094),abs(r-.309));
  float border=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
  float line=min(min(petal,mark),min(abs(border-.054),abs(border-.079)));
+ // The great ape on the chariot standard, in profile, tail curling overhead.
+ if(abs(code-38.)<.01){
+   vec2 p=z*3.43;
+   float tail=abs(length((p-vec2(-.29,.21))*vec2(1.,.84))-.521);
+   tail=max(tail,min(p.x+.147,.31-p.y));
+   float torso=length((p-vec2(.03,-.021))*vec2(1.17,.78))-.216;
+   float head=min(length(p-vec2(.139,.324))-.157,length(p-vec2(.277,.294))-.085);
+   float leg=min(segment(p,vec2(0.,-.21),vec2(.29,-.263)),segment(p,vec2(.29,-.263),vec2(.066,-.464)));
+   float arm=min(segment(p,vec2(.135,.13),vec2(.327,.01)),segment(p,vec2(.327,.01),vec2(.501,.193)));
+   float symbol=min(min(torso,head),min(tail-.047,min(arm-.057,leg-.086)));
+   return max(1.-smoothstep(-.012,.024,symbol),1.-smoothstep(.004,.011,abs(border-.054)));
+ }
  return max(1.-smoothstep(.005,.016,line),1.-smoothstep(.04,.061,r));
 }
 void main(){
@@ -325,12 +369,12 @@ void main(){
  float metal=0.,ao=1.,wet=0.,fire=0.;
  #ifdef PERSON
  if(material>10.04&&material<10.08&&dist<3.){
-  float lock=st.x*17.+sin(st.y*5.+seed*8.)*.29;
+  float lock=st.x*32.+sin(st.y*7.+seed*8.)*.52;
   float fibre=hash(vec2(floor(lock),seed));
   float margin=abs(2.*st.x-1.);
-  float edge=smoothstep(.58,1.,margin)*.65+smoothstep(.62,1.,st.y)*.69;
+  float edge=smoothstep(.58,1.,margin)*.65+smoothstep(.44,1.,st.y)*.79;
   if(fibre<edge*(1.-smoothstep(2.3,3.,dist)))discard;
-  albedo*=.71+.52*fibre;
+  albedo*=.9+.34*fibre;
  }
  #endif
  #ifdef SOIL
@@ -364,13 +408,25 @@ if(abs(material-4.)<.1){
   vec2 q=vec2(fract(st.x*3.),st.y),m=(q-vec2(.70,.31))/vec2(.28,.36);
   float facial=smoothstep(0.,.157,min(min(m.x,m.y),min(1.-m.x,1.-m.y)));
   vec2 sn=texture2D(faceNormals,m).rg*2.-1.;
-  n=mapped(n,m,sn*facial*.67);
+  n=mapped(n,m,sn*facial*.86);
   vec3 tint=texture2D(facePaint,m).rgb;
-  albedo=mix(albedo,tint*vec3(.94,1.02,1.08)*base,facial*(fract(st.x)>.666?.62:.415));
+  albedo=mix(albedo,tint*vec3(.94,1.02,1.08)*base,facial*(fract(st.x)>.666?.63:.535));
   albedo*=vec3(1.055,1.07,1.09)*(.944+.127*fract(8.321*seed));
   float role=floor(st.x);
   float pores=hash(floor(q*8192.))-.5;
-  albedo*=1.+pores*.114*(1.-smoothstep(.00017,.00085,length(fwidth(q))));
+  float micro=1.-smoothstep(.0002,.0015,length(fwidth(q)));
+  albedo*=1.+pores*.14*micro;
+  // Redness on the alae of the nose, lips, ears and lower eyelids.
+  vec3 face=vec3(abs(bind.x),bind.yz);
+  float eyeSocket=1.-smoothstep(.49,1.19,length((face.xy-vec2(.029,1.601))*vec2(39.,78.)));
+  float lipLine=length((face.xy-vec2(0.,1.535))*vec2(41.,106.));
+  float warm=max(1.-smoothstep(.6,1.31,lipLine),smoothstep(.128,.143,-face.z));
+  float skinZone=smoothstep(1.467,1.512,face.y)*smoothstep(.05,.1,-face.z);
+  albedo*=mix(vec3(1.),vec3(1.065,.86,.85),skinZone*(.56*warm+.24*eyeSocket));
+  albedo*=1.-skinZone*.25*eyeSocket;
+  float stubble=hash(floor(vec2(face.x-face.z*.6,face.y)*2110.));
+  n=mapped(n,q,vec2(pores,stubble-.5)*micro*.18);
+  wet=(.056+.065*warm+.039*eyeSocket)*skinZone*pow(sat(dot(n,normalize(V+vec3(-.27,.62,.31)))),66.);
   float t=(abs(q.y-.4831)-.0136)/.044;
   float b=sat(t);
   float curve=.822-.005*sin(3.14159*b)+.005*b*b*b;
@@ -380,18 +436,22 @@ if(abs(material-4.)<.1){
   albedo=mix(albedo,vec3(.098,.061,.05),brow*(.51+.46*hairs));
   float temple=1.-smoothstep(.019,.034,length((q-vec2(.831,.4831))*vec2(2.6,.53)));
   albedo*=1.-.173*temple;
-  if(role>0.&&bind.y>1.476&&bind.y<1.607&&bind.z<-.027){
+  if(role>0.&&bind.y>1.421&&bind.y<1.625&&bind.z<0.){
     float x=abs(bind.x);
     float along=x/.073;
     float grain=hash(floor(q*vec2(5510.,3740.)));
-    float bound=1.517+.059*along*along+.004*sin(x*182.);
+    float bound=1.517+.069*along*along+.003*sin(x*182.);
     float lower=(1.-smoothstep(bound-.005,bound+.013,bind.y+.009*grain));
     float lip=1.-smoothstep(.003,.009,abs(bind.y-1.546+.009*pow(sat(x/.033),2.)));
     lip*=1.-smoothstep(.027,.039,x);
     float hair=role==2.||role==3.?sat(lower+lip):role==4.?.92*lip:.19*sat(lower+lip);
     if(role==4.)hair+=.33*lower;
     vec3 under=role==3.?vec3(.172,.133,.114):vec3(.087,.056,.046);
-    albedo=mix(albedo,under*(.68+.76*grain),hair*.91);
+    float roots=smoothstep(.016,.065,-bind.z)*smoothstep(1.432,1.491,bind.y)*(1.-smoothstep(1.584,1.619,bind.y));
+    float fiber=sin(1622.*(x+.54*bind.z)+4.*sin(124.*bind.y))*.5+.5;
+    hair=clamp(hair*roots,0.,1.);
+    albedo=mix(albedo,under*(.61+.62*grain+.33*fiber),hair*.94);
+    n=mapped(n,bind.xy,vec2(fiber-.5,grain-.5)*hair*.25);
   }
   // Soft shadows under the band, at the temples and along the cheekbones.
   float band=smoothstep(1.625,1.665,bind.y)*facial;
@@ -405,16 +465,23 @@ if(abs(material-4.)<.1){
 }
 if(abs(material-8.)<.1){
  vec2 eye=st*vec2(.985,.872);
- eye.y+=.056;
- eye.x+=.066*sin(seed*7.+floor(time*.49));
+ // Tiny binocular saccades and a soft upper-lid shadow.
+ float look=time*.39+seed*2.;
+ float beat=floor(look);
+ eye.y+=.083+.018*sin(beat*1.7);
+ eye.x+=.049*mix(sin(beat*7.),sin((beat+1.)*7.),smoothstep(.94,.994,fract(look)))+sign(bind.x)*.027;
  float radius=length(eye),phi=atan(eye.y,eye.x);
  float fiber=.59+.31*sin(phi*67.+2.6*sin(phi*11.)+radius*23.)+.1*sin(phi*24.);
  vec3 iris=mix(vec3(.04,.021,.012),vec3(.39,.187,.077),fiber*smoothstep(.1,.33,radius));
  iris*=1.-.7*smoothstep(.268,.34,radius);
  iris=mix(vec3(.024,.017,.016),iris,smoothstep(.117,.139,radius));
- albedo=mix(iris,mix(vec3(.72,.652,.571),vec3(.43,.243,.159),smoothstep(.42,.86,radius)),smoothstep(.337,.358,radius));
- albedo*=.92-.57*smoothstep(-.21,.36,st.y);
- wet=(1.-smoothstep(.037,.089,length(eye-vec2(.145,-.022))))+.38*(1.-smoothstep(.011,.03,length(eye+vec2(.115,.097))));
+ albedo=mix(iris,mix(vec3(.72,.652,.571),vec3(.43,.243,.159),smoothstep(.42,.86,radius)),smoothstep(.353,.375,radius));
+ float corner=smoothstep(.445,.78,abs(st.x));
+ albedo*=mix(vec3(1.),vec3(.75,.323,.24),corner);
+ albedo*=.795-.51*smoothstep(-.2,.27,st.y);
+ vec3 glint=normalize(V+normalize(vec3(-.583,.41,.71)));
+ wet=.62*pow(sat(dot(n,glint)),397.);
+ wet+=.56*(1.-smoothstep(.018,.061,length(eye-vec2(.109,.082))))+.19*(1.-smoothstep(.011,.035,length(eye+vec2(.123,.071))));
 }
 if(abs(material-10.)<.1){
  float x=st.x+.029*sin(st.y*11.+st.x*3.);
@@ -448,11 +515,22 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
      n=mapped(n,st,d*ink*close*.51);
    }
    if(abs(material-15.)<.1){
-    float d=length((st-vec2(.5,.472))*vec2(1.,.836));
-    float ridge=1.-smoothstep(.01,.061,abs(d-.27));
-    float rim=1.-smoothstep(.03,.102,min(min(st.x,1.-st.x),st.y));
-    albedo=mix(albedo,vec3(.932,.64,.306),max(rim,max(ridge*.5,1.-smoothstep(.036,.096,d)))*.784);
-    n=mapped(n,st,vec2(st.x-.5,st.y-.47)*(.36+ridge*.72));
+    vec2 cell=vec2(st.x+.5*mod(floor(st.y),2.),st.y);
+    vec2 r=fract(cell)-.5;
+    float wear=hash(floor(cell));
+    float bevel=min(.5-abs(r.x),min(.51-r.y,.5+r.y-.54*r.x*r.x));
+    float filterWidth=clamp(length(fwidth(st))*.36,.016,.25);
+    float dark=1.-smoothstep(-.03,filterWidth,bevel);
+    float edge=1.-smoothstep(.009,.021+filterWidth,abs(bevel-.068));
+    float rivet=length(r-vec2(0.,.215));
+    float pin=1.-smoothstep(.047,.068+filterWidth,rivet);
+    float sharp=1.-smoothstep(.14,.65,filterWidth*3.);
+    float tongue=1.-smoothstep(.011,.034+filterWidth,abs(length(r*vec2(1.,.8))-.245));
+    albedo*=.98+.21*wear-.23*(r.y+.5);
+    albedo=mix(albedo,vec3(.856,.595,.263),max(pin,max(edge*.82,tongue*.33))*sharp);
+    albedo*=1.-dark*.67*sharp;
+    n=mapped(n,st,sharp*(vec2(r.x*.56,-.21)+edge*vec2(r.x,r.y)*1.1+pin*(r-vec2(0.,.215))*8.));
+    metal*=.67+.21*wear+.12*edge;
    }
    #endif
  }
@@ -471,7 +549,8 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
    albedo=tex.rgb*vec3(1.28,.968,.71);
  }
  #endif
- if(material>15.1&&material<19.5){
+ if(abs(material-19.25)<.02){albedo*=.528+.795*texture2D(linenMap,st*vec2(4.,.63)).r;}
+ if(material>15.1&&material<19.1){
    albedo=texture2D(goodsMap,st).rgb;
    n=mapped(n,st,(texture2D(goodsNormal,st).rg-.5)*.88);
    metal=1.-step(.2,abs(material-18.));
@@ -499,7 +578,13 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
    albedo*=.431+tex*vec3(1.053,1.19,1.39);
  }
  if(material==5.){
-   vec2 hide=vec2(place.x+.419*place.z,place.y+.669*place.z);
+   vec3 animal=place-origin;
+   vec2 hide=vec2(animal.x+.419*animal.z,animal.y+.669*animal.z);
+   #ifdef BIG
+   float crease=noise(hide*34.+noise(hide*12.)*.75);
+   albedo*=.88+.19*crease;
+   n=mapped(n,hide,vec2(crease-.5,noise(hide.yx*61.)-.5)*.33);
+   #endif
    vec3 variation=texture2D(detailMap,hide*.339).rgb;
    n=mapped(n,hide*.339,(variation.rg-.5)*.49);
    albedo*=.938+.159*noise(hide*13.)-.15*smoothstep(.3,1.1,origin.y+1.28-place.y);
@@ -544,16 +629,17 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
     vec3 wrap=vec3(.49,.21,.084);vec3 scatter=clamp((nl+wrap)/(1.+wrap),0.,1.)*sh;
     float inner=sat(1.-abs(dot(n,V)));
     c=albedo*(sky*(.76+.22*n.y)+direct*mix(vec3(lum),scatter,.6)*.92);
-    c+=albedo*(.13+lightWrap*(.17+.65*closeup))*vec3(1.,.911,.863)*attenuation;
+    c+=albedo*(.13+lightWrap*(.125+.67*closeup))*vec3(1.,.911,.863)*attenuation;
     c+=vec3(.086,.016,.006)*inner*inner*sat(-nl)*attenuation;
-    c+=vec3(1.,.914,.853)*(.163*pow(sat(dot(n,normalize(V+key))),27.)*closeup+.043*surface*pow(lightWrap,4.))*attenuation;
+    c+=vec3(1.,.914,.853)*(.106*pow(sat(dot(n,normalize(V+key))),34.)*closeup+.043*surface*pow(lightWrap,4.))*attenuation;
     c*=1.-.21*(1.-smoothstep(1.44,1.53,bind.y))*smoothstep(1.37,1.44,bind.y);
  }else if(abs(material-10.)<.1){
     vec3 H=normalize(key+V);
     vec3 strand=normalize(vec3(.014,1.,.08)-n*dot(n,vec3(.014,1.,.08)));
     float h=dot(H,strand);
-    c+=(vec3(.122,.079,.044)*exp(-32.*(h+.09)*(h+.09))+vec3(.2,.179,.146)*exp(-115.*(h-.13)*(h-.13)))*sat(dot(n,H))*attenuation*.39;
- }else if(abs(material-8.)<.1)c+=albedo*.368*attenuation;
+    c+=(vec3(.091,.064,.038)*exp(-32.*(h+.09)*(h+.09))+vec3(.152,.129,.106)*exp(-115.*(h-.13)*(h-.13)))*sat(dot(n,H))*attenuation*.42;
+    c+=vec3(.012,.008,.005)*lightWrap*attenuation;
+ }else if(abs(material-8.)<.1)c+=albedo*.246*attenuation;
  else c+=albedo*lightWrap*closeup*.26;
  c+=wet*vec3(1.,.967,.873)*attenuation;
  #endif

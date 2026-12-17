@@ -208,7 +208,112 @@ function regalia(f, role) {
     }
   }
 }
+function insignia(f, identity) {
+  f.j = 4
+  if (identity === 'gandhari') {
+    // A knotted cloth band wraps the bridge of the nose and covers both eyes.
+    for (let layer = 0; layer < 3; layer++) {
+      f.sheet(
+        56,
+        6,
+        (u, t) => {
+          const a = tau * u,
+            fold = 0.0028 * cos(12 * t + sin(a * 3) + layer)
+          const r = 0.086 + 0.002 * layer + fold
+          return [
+            r * sin(a),
+            1.568 + 0.034 * t + 0.011 * layer + 0.007 * cos(a - 0.6) + 0.004 * sin(a * 3 + layer),
+            -0.013 + r * 1.415 * cos(a) - 0.006 * Math.exp(-((u - 0.5) ** 2) * 480),
+          ]
+        },
+        layer === 1 ? 0xd3b899 : 0xf1e1c5,
+        19.25,
+      )
+    }
+    f.oval(0, 1.586, 0.115, 0.043, 0.026, 0.037, 0xbfa587, 19.25)
+    for (const side of [-1, 1])
+      f.sheet(
+        6,
+        12,
+        (u, t) => [
+          0.014 * side + 0.055 * (u - 0.5) + 0.04 * t * side,
+          1.594 - 0.22 * t + 0.013 * sin(7 * u) * t,
+          0.128 + 0.034 * sin(4 * t) + 0.006 * cos(10 * u),
+        ],
+        0xe4d4b7,
+        19.25,
+      )
+  }
+  if (identity === 'krishna') {
+    const spine = (t) => [0.054 + 0.118 * t - 0.02 * t * t, 1.693 + 0.204 * t, -0.086 + 0.032 * t * t]
+    for (const side of [-1, 1]) {
+      f.sheet(
+        6,
+        26,
+        (u, t) => {
+          const [x, y, z] = spine(t),
+            w = side * u * 0.046 * sin(t * PI) ** 0.68
+          return [x + w, y - w * 0.45 + 0.026 * u, z + 0.009 * u]
+        },
+        side === 1 ? 0x18867a : 0x116050,
+        10,
+      )
+      for (let j = 1; j < 26; j++) {
+        const t = j / 27,
+          [x, y, z] = spine(t),
+          w = 0.054 * side * sin(t * PI) ** 0.68
+        f.rod(
+          [x, y, z - 0.001],
+          [x + w, y - w * 0.42 + 0.026, z + 0.013],
+          0.00155,
+          j % 3 ? 0x198366 : 0x8aa452,
+          10,
+          0.0004,
+          4,
+        )
+      }
+    }
+    f.rod(spine(0), spine(0.78), 0.0022, gold, 1, 0.001, 5)
+    const [x, y, z] = spine(0.73)
+    for (let i = 0; i < 4; i++)
+      f.oval(
+        x,
+        y - i * 0.001,
+        z - 0.003 * i,
+        0.031 - 0.006 * i,
+        0.039 - 0.008 * i,
+        0.004,
+        [0xd6a24a, 0x0aa197, 0x114c91, 0x102545][i],
+        11,
+        0,
+        0,
+        -0.36,
+        14,
+      )
+    f.j = 2
+    for (let j = 0; j <= 26; j++) {
+      const a = (j / 26 - 0.5) * 2.25
+      f.oval(
+        0.143 * sin(a),
+        1.47 - 0.292 * cos(a),
+        -0.047 - 0.147 * cos(a),
+        0.024,
+        0.028,
+        0.019,
+        j % 4 === 0 ? 0xc34424 : 0xffe0a4,
+        11,
+        0,
+        0,
+        0,
+        7,
+      )
+    }
+  }
+}
 export function human(kind, d) {
+  const identity = kind
+  if (identity === 'krishna') kind = 'prince'
+  if (identity === 'gandhari') kind = 'woman'
   const enemy = { archer: 0, lancer: 2, brute: 1 }[kind]
   if (enemy !== undefined) kind = 'guard'
   const role = kind.startsWith('hero') ? Number(kind.at(-1)) : -1
@@ -232,9 +337,15 @@ export function human(kind, d) {
     }
   }
   dress(f, kind, role)
+  if (!d) insignia(f, identity)
   if (enemy !== undefined) regalia(f, enemy)
   else if (role >= 0) regalia(f, role)
-  if ((kind === 'guard' || kind === 'prince') && role < 0 && enemy === undefined) {
+  if (
+    (kind === 'guard' || kind === 'prince') &&
+    role < 0 &&
+    enemy === undefined &&
+    identity !== 'krishna'
+  ) {
     f.j = 10
     f.rod([0.244, 0.808, 0.019], [0.289, 1.286, -0.346], 0.028, 0xa0a6ab, 1, 0.009)
     f.oval(0.253, 0.91, -0.045, 0.072, 0.028, 0.036, gold, 1)

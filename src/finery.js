@@ -1,4 +1,4 @@
-import { cos, sin, PI, tau, ramp, rng } from './base.js'
+import { cos, sin, PI, tau, ramp } from './base.js'
 const colors = [
   [0xffdb86, 0xb37b3c, 0xf6cf73, 0xf7f0da],
   [0xcc8942, 0x8d4421, 0x9e2221, 0x4e332c],
@@ -73,6 +73,33 @@ export function diadem(f, kind, role) {
     )
   if (!hero) {
     f.oval(0, 1.682, -0.146, 0.012, 0.02, 0.008, g, 1, 0, 0, 0, 8)
+    return
+  }
+  // Satyaki's folded green turban alternates bias and tension on each pass.
+  if (role === 3) {
+    for (let layer = 0; layer < 6; layer++) {
+      f.sheet(
+        64,
+        6,
+        (u, v) => {
+          let a = u * tau
+          const r = 0.107 - 0.003 * layer + 0.004 * sin(PI * v)
+          return [
+            r * sin(a),
+            1.65 +
+              0.014 * layer +
+              0.025 * v -
+              0.014 * cos(a) +
+              0.014 * (layer % 2 ? 1 : -1) * sin(a + 0.4),
+            -0.015 + 1.241 * r * cos(a),
+          ]
+        },
+        layer % 2 ? 0x12675b : 0x235747,
+        19.25,
+      )
+    }
+    f.oval(0, 1.694, -0.156, 0.024, 0.026, 0.006, g, 1)
+    f.oval(0, 1.694, -0.161, 0.015, 0.021, 0.006, jewel, 11)
     return
   }
   // Cusp-shaped leaves and inset enamel, with individual beaded settings.
@@ -215,28 +242,39 @@ export function cuirass(f, role) {
   }
   f.sheet(54, 14, (u, t) => edge(u * tau, t), under, 6)
   // Stagger the lames over the backing, darkening under each rolled rim.
+  // The stagger, fluting, rolled edges and individual rivets are encoded in
+  // the surface coordinates. Keep a real articulated edge at the waist.
+  const plate = role === 2 ? 0xb4793e : role === 1 ? 0x995535 : hero ? 0x80624d : 0x926039
   const rows = hero ? 10 : 6,
-    cols = hero ? 28 : 18,
-    random = rng(438)
-  for (let i = 0; i < rows; i++)
-    for (let j = 0; j < cols; j++) {
-      const phase = ((j + (i % 2) * 0.5) * tau) / cols
-      const start = f.count
+    cols = hero ? 28 : 18
+  let start = f.count
+  f.sheet(
+    hero ? 56 : 28,
+    rows * 2,
+    (u, t) => edge(u * tau, t * 0.93, 0.009 + 0.002 * cos(t * rows * tau)),
+    plate,
+    15,
+  )
+  for (let j = start; j < f.count; j++) {
+    f.u[j * 2] *= cols
+    f.u[j * 2 + 1] *= rows
+  }
+  if (hero)
+    for (let i = 0; i < cols; i++) {
       f.sheet(
-        hero ? 6 : 3,
-        hero ? 5 : 3,
-        (u, t) => {
-          const a = phase + (((u - 0.5) * tau) / cols) * (1 - 0.232 * (1 - t) ** 3)
-          const h = ((i + t * 1.19 + (1 - sin(u * PI)) * 0.186 * (1 - t)) / rows) * 0.93
-          return edge(a, h, 0.003 + 0.009 * (1 - t) + 0.004 * sin(PI * u))
-        },
-        random() > 0.86 ? b : role === 2 ? 0xb4793e : role === 1 ? 0x995535 : hero ? 0x80624d : 0x926039,
-        15,
+        5,
+        2,
+        (u, v) =>
+          edge(
+            ((i + u) * tau) / cols,
+            (v * 0.49 - 0.09 * sin(u * PI)) / rows,
+            0.012 + 0.006 * sin(u * PI),
+          ),
+        i % 4 ? b : g,
+        1,
       )
-      for (let k = start; k < f.count; k++)
-        for (let n = 0; n < 3; n++) f.c[k * 4 + n] *= 1.09 - 0.392 * f.u[k * 2 + 1]
     }
-  for (const s of [-1, 1]) shoulder(f, s, g, b, hero, mass)
+  for (const s of [-1, 1]) if (role !== 3 || s < 0) shoulder(f, s, g, b, hero, mass)
   f.j = 2
   band(
     f,
@@ -284,6 +322,28 @@ export function cuirass(f, role) {
       22,
     )
   if (!hero) return
+  if (role === 2 || role === 1) {
+    const strings = role === 2 ? 3 : 1
+    for (let row = 0; row < strings; row++)
+      for (let j = 0; j <= 24; j++) {
+        const a = (j - 12) * 0.111,
+          sz = role === 1 ? 0.012 : 0.0074
+        f.oval(
+          0.146 * sin(a),
+          1.434 - (0.085 + row * 0.024) * cos(a),
+          -0.055 - 0.152 * cos(a),
+          sz,
+          sz * (role === 1 ? 1.4 : 1),
+          sz,
+          j % 4 === 0 ? g : role === 1 ? 0x873017 : 0xecd9af,
+          j % 4 === 0 ? 1 : 11,
+          0,
+          0,
+          0,
+          7,
+        )
+      }
+  }
   for (const s of [-1, 1]) {
     f.j = 2
     const rad = s > 0 ? 0.083 : 0.05,
