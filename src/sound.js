@@ -44,6 +44,7 @@ export function sound() {
     echo,
     started = 0,
     scoreAt = -1,
+    musicSource,
     lastLoose = -1
   const playing = new Set(),
     cache = {},
@@ -119,7 +120,8 @@ export function sound() {
     if (!ctx) return
     const token = generation,
       b = await cache[id]
-    if (!b || generation !== token || playing.size >= 52) return
+    // Keep eight voices for the phase loops while cold streams decode.
+    if (!b || generation !== token || playing.size >= (options.loop ? 52 : 44)) return
     const { pan = 0, point, loop = false, rate = 1, delay = 0, slot = -1, length = 1.85, at } = options
     const src = ctx.createBufferSource()
     src.buffer = b
@@ -144,6 +146,7 @@ export function sound() {
     src.connect(channel)
     channel.connect(g)
     playing.add(src)
+    if (group === 'music' && loop) musicSource = src
     src.onended = () => {
       src.disconnect()
       channel.disconnect()
@@ -176,6 +179,7 @@ export function sound() {
     spatial = nextFire = nextBreath = 0
     nextAnimal = 0
     scoreAt = -1
+    musicSource = null
     for (const key of ['music', 'crowd', 'pulse']) bus[key].gain.cancelScheduledValues(started)
     bus.music.gain.value = 0.65
     bus.crowd.gain.value = 0
@@ -328,7 +332,7 @@ export function sound() {
         calls: sequence.slice(),
         spatial,
         voices: playing.size,
-        score: scoreAt > 0 && ctx.currentTime > scoreAt,
+        score: playing.has(musicSource) && scoreAt > 0 && ctx.currentTime > scoreAt,
         reduction: limiter.reduction,
       }
     },

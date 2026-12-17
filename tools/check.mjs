@@ -60,6 +60,8 @@ try {
       '--use-angle=metal',
       '--enable-gpu',
       '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--disable-backgrounding-occluded-windows',
       ...(uncap ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []),
     ],
   })
@@ -77,6 +79,18 @@ try {
     hasTouch: mobile,
     deviceScaleFactor: 1,
   })
+  if (args.includes('speakerless')) {
+    // A locked worker's default audio device can stall the Web Audio clock.
+    // Chromium still mixes the game in real time to a non-hardware sink.
+    await page.addInitScript(() => {
+      const Native = window.AudioContext
+      window.AudioContext = class extends Native {
+        constructor(options) {
+          super({ ...options, sinkId: { type: 'none' } })
+        }
+      }
+    })
+  }
   if (args.includes('diagnose'))
     await page.addInitScript(() => {
       window.longCalls = []
@@ -260,6 +274,7 @@ try {
     }
     if (!bench) {
       await page.waitForFunction(() => window.game.report().audio?.decoded === 16)
+      console.log('Decoded mix', (await report()).audio)
       await page.waitForFunction(() => window.game.report().audio?.peak > 0)
       const sound = (await report()).audio
       assert.deepEqual(sound.calls.slice(0, 5), [
@@ -469,7 +484,16 @@ try {
         console.log('measured', JSON.stringify(measured.at(-1)))
       } else console.log('Verified phase', i + 1, initial.quality, initial.size, initial.tri)
       if (!bench && i === 1) {
-        await page.waitForFunction(() => window.game.report().audio.spatial > 0)
+        // A spatial voice can be scheduled before the synchronized score
+        // starts. Check both on the audio clock, including after a scene cut.
+        await page.waitForFunction(
+          () => {
+            const { audio } = window.game.report()
+            return audio.spatial > 0 && audio.score && audio.state === 'running'
+          },
+          null,
+          { timeout: 8000 },
+        )
         assert.ok((await report()).audio.score)
       }
       await shot('act' + i)
