@@ -37,6 +37,7 @@ async function start() {
     volume: 0.83,
     sensitivity: 1,
     subtitles: true,
+    narrate: false,
     veil: false,
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
     quality: touch ? 'fast' : 'auto',
@@ -98,6 +99,7 @@ async function start() {
     state = k
     for (let id of ['title', 'pick', 'hud', 'panel']) $(id).hidden = id !== (k === 'play' ? 'hud' : k)
     if (k !== 'play') {
+      if (voicing) window.speechSynthesis?.cancel()
       io.stop()
       sky = false
     }
@@ -118,10 +120,35 @@ async function start() {
     caption = s
     captionTime = time + t
   }
+  let voicing = false
+  function sanjaya(line, seconds = 6.1) {
+    say('Sanjaya  ·  ' + line, seconds)
+    const speech = window.speechSynthesis
+    if (!cfg.narrate || !speech || !cfg.volume) return
+    const voices = speech.getVoices().filter((v) => v.localService && /^en[-_]/.test(v.lang))
+    const voice = voices.find((v) => v.lang === 'en-IN') || voices[0]
+    if (!voice) return
+    if (voicing) speech.cancel()
+    const sentence = new SpeechSynthesisUtterance(line)
+    sentence.voice = voice
+    sentence.rate = 0.91
+    sentence.volume = Math.min(cfg.volume, 1)
+    sentence.onend = sentence.onerror = () => {
+      voicing = false
+    }
+    voicing = true
+    speech.speak(sentence)
+  }
   function emit(k, p) {
     sfx.effect(k, p, record.role)
     if (k === 'hit' || k === 'hurt' || k === 'parry') io.rumble(k !== 'hit')
     if (k === 'hurt') damageYaw = run.hurtYaw
+    if (k === 'witness') say(p, 5.1)
+    if (k === 'unanswered') {
+      persist()
+      say('', 0)
+      silence = time + 4.45
+    }
     if (k === 'rally') message('The line rallies')
     if (k === 'power') message(p)
     if (k === 'parry') message('Perfect guard', 0.82)
@@ -136,12 +163,8 @@ async function start() {
       record.results[p] = { repelled: run.won, swept: run.swept, parries: run.parries }
       sfx.stage(3)
       persist()
-      say(
-        p === 2
-          ? 'The conches fall silent. Families are coming to search the field.'
-          : 'The road holds. You can stay or travel onward.',
-        5.9,
-      )
+      if (p === 2) sanjaya('O King, the road is open. The mothers are coming to look for their sons.')
+      else say('The road holds. You can stay or travel onward.', 5.9)
     }
   }
   function change(i) {
@@ -224,7 +247,13 @@ async function start() {
     if (!restore || !restore.finished) sfx.stage(i)
     else sfx.stage(3)
     app.play(true, cfg.quality)
+    silence = 0
+    $('hud').classList.toggle('aftermath', run.finished && scene === 2)
     say(run.finished ? 'The road holds.' : run.c.line, 5.1)
+    if (!restore && scene === 0)
+      sanjaya('O King, Bhishma sounds his conch. Across the field, the sons of Pandu answer.', 5.2)
+    if (!restore && scene === 2)
+      sanjaya('O King, the last of the wounded are still on the road. The camp is burning.', 5.7)
     text('champion', run.stats.name)
     text('a1', keyName(cfg.keys.power))
     text('a2', keyName(cfg.keys.call))
@@ -277,7 +306,16 @@ async function start() {
           io.remap(b.dataset.bind)
         }),
     )
-    for (let id of ['quality', 'volume', 'sensitivity', 'reduced', 'subtitles', 'veil', 'meter']) {
+    for (let id of [
+      'quality',
+      'volume',
+      'sensitivity',
+      'reduced',
+      'subtitles',
+      'narrate',
+      'veil',
+      'meter',
+    ]) {
       let node = $(id)
       if (!node) continue
       node.oninput = () => {
@@ -310,6 +348,7 @@ async function start() {
       return
     }
     if (run.finished) {
+      if (run.transition > 0) return
       if (scene === 2) {
         panel('roll')
         return
@@ -490,6 +529,12 @@ async function start() {
       target = g.lock || a
     const finish = g.finished,
       rest = g.phase() === 'truce'
+    const mourning = finish && scene === 2
+    $('hud').classList.toggle('aftermath', mourning)
+    $('hud').style.setProperty(
+      '--dusk',
+      cfg.reduced ? 0 : Math.pow(sin((PI * g.transition) / 2.5), 1.75) * 0.74,
+    )
     text('era', (scene === 2 ? 'The field of mourning' : eras[scene]) + '  ·  Pandava')
     text(
       'task',
@@ -504,8 +549,14 @@ async function start() {
     text(
       'progress',
       finish
-        ? record.saved.length + ' brought to safety'
-        : `Repel  ${min(g.won, g.c.goal)} / ${g.c.goal}   ·   Rescue  ${g.rescueCount()}${g.c.rescues ? ' / ' + g.c.rescues : ''}`,
+        ? mourning
+          ? g.lastCall
+            ? 'The plain is silent.'
+            : 'Sound your conch'
+          : record.saved.length + ' brought to safety'
+        : rest
+          ? Math.ceil(g.remainingRest) + ' s  ·  Bring the wounded to water'
+          : `Repel  ${min(g.won, g.c.goal)} / ${g.c.goal}   ·   Rescue  ${g.rescueCount()}${g.c.rescues ? ' / ' + g.c.rescues : ''}`,
     )
     text('spirit', 'Morale  ' + Math.round(g.morale))
     for (const [id, v] of [
@@ -516,7 +567,16 @@ async function start() {
       $(id).firstElementChild.style.width = clamp(v) * 100 + '%'
     const wait = g.power > 0 ? Math.ceil(g.power) + 's' : g.stats.style
     text('power', wait)
-    text('rally', g.special > 0 ? Math.ceil(g.special) + 's' : 'Rally')
+    const call = mourning
+      ? g.lastCall
+        ? 'Silence'
+        : 'Conch'
+      : g.special > 0
+        ? Math.ceil(g.special) + 's'
+        : 'Rally'
+    text('rally', call)
+    text('call', call)
+    $('call').hidden = mourning && g.lastCall
     text('gift', g.power > 0 ? Math.ceil(g.power) + 's' : 'Power')
     text(
       'aid',
@@ -583,7 +643,7 @@ async function start() {
       c.classList.toggle('open', threat.wind <= 0.226)
       c.classList.toggle('left', threat.side < 0)
     }
-    $('next').hidden = !finish || sky
+    $('next').hidden = !finish || sky || g.transition > 0
     if (finish)
       text('next', (touch ? '' : 'Enter  ·  ') + (scene === 2 ? 'Who remains  →' : 'Continue  →'))
     const key = (k) => keyName(cfg.keys[k])
@@ -591,14 +651,19 @@ async function start() {
     text('a2', key('call'))
     text(
       'tips',
-      sky
-        ? `${key('sight')} Return  ·  ${key('focus')} Next division  ·  Scroll Altitude`
-        : g.age < 16
-          ? `${['forward', 'left', 'back', 'right'].map(key).join('')} Move   ·   Click  Strike   ·   Shift + Click  Heavy   ·   Right click  Guard   ·   ${key('dodge')} Dodge   ·   ${key('lock')} Lock   ·   ${key('help')} Carry`
-          : `${key('sight')} Sight   ·   ${key('focus')} Standard   ·   ${key('photo')} Photo   ·   Esc  Pause`,
+      mourning
+        ? g.lastCall
+          ? ''
+          : key('call') + '   Sound your conch'
+        : sky
+          ? `${key('sight')} Return  ·  ${key('focus')} Next division  ·  Scroll Altitude`
+          : g.age < 16
+            ? `${['forward', 'left', 'back', 'right'].map(key).join('')} Move   ·   Click  Strike   ·   Shift + Click  Heavy   ·   Right click  Guard   ·   ${key('dodge')} Dodge   ·   ${key('lock')} Lock   ·   ${key('help')} Carry`
+            : `${key('sight')} Sight   ·   ${key('focus')} Standard   ·   ${key('photo')} Photo   ·   Esc  Pause`,
     )
   }
-  let orbitStart = 0,
+  let silence = 0,
+    orbitStart = 0,
     reviewInput
   function frame(dt) {
     const input = io.sample(dt)
@@ -668,9 +733,13 @@ async function start() {
     }
     age = run.age
     const p = run.phase()
+    if (silence && time > silence) {
+      silence = 0
+      sanjaya('O King, you asked who answered. I heard only the wind.')
+    }
     if (p !== was) {
       if (p === 'truce')
-        say('The fighting pauses. Bring the wounded to the water stop before moonrise.', 7)
+        sanjaya('Both armies have lowered their weapons. There is time to carry the wounded to water.', 7)
       if (p === 'moon') {
         say('The moon clears the ridge. Only a few rise.')
         sfx.effect('moon')
@@ -759,10 +828,13 @@ async function start() {
         draw: run?.draw,
         age: +age.toFixed(2),
         ms: loadMs,
-        fighter: run?.stats.name,
+        fighter: run?.stats.name ?? (state === 'pick' ? roster[record.role].name : undefined),
         hp: run?.hero.hp,
         won: run?.won,
         phase: run?.phase(),
+        truce: run?.remainingRest,
+        moon: run?.world.moon,
+        lastCall: run?.lastCall,
         rescued: record.saved.length,
         render: app.samples,
         reconstruction: app.reconstructionSize,

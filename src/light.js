@@ -1,7 +1,7 @@
 import { actionPose, samplesPerPose } from './choreography.js'
 import { clips, actionStart } from './rig.js'
 export const shared = `
-uniform vec4 hearths[4];uniform float advance,pressure;uniform float time,age,act,night,mourning,lightPass,moon;
+uniform vec4 hearths[4];uniform float advance,pressure,respite;uniform float time,age,act,night,mourning,lightPass,moon;
 uniform vec3 sun;
 uniform sampler2D detailMap,skinMap,skyMap,terrainMap,soilMap,printMap;
 uniform sampler2D leaves,barkNormal,woodMap,linenMap,goodsMap,goodsNormal;
@@ -78,18 +78,20 @@ void main(){
  float tilt=pose.z,alive=1.-step(.1,abs(tilt)),phase=time+seed*22.,k=pose.w;
  // A synchronized roll to the edge of the field. World-space end points agree
  // with the obstacles when the conch sequence gives way to combat.
- if(k==3.&&act<.5){
+ if(k==3.&&act<.5&&abs(tilt)<.01){
    float roll=1.74*(1.-smoothstep(.46,4.05,age));
    origin.xz-=roll*vec2(.79728,-.60359);
    if(uv.x< -2.5){p.xy=rot(-roll/.676)*(p.xy-vec2(0.,.734))+vec2(0.,.734);n.xy=rot(-roll/.676)*n.xy;st.x+=4.;}
  }
  #ifdef HUMAN
  if(k==80.){
-  float q=max(0.,advance-device),side=sign(home.x),move=min(7.,q);
-  float surge=smoothstep(6.,10.,q)*(.54*sin(q*.87+home.z*.133)-pressure*side*1.51);
-  origin.x-=side*(1.23*move+surge);
-  k=q>.0&&(q<7.||abs(surge)>.31)?1.:0.;
-  device=-max(.0001,fract((1.23*move+surge)*.64855));
+  float q=max(0.,advance-device),side=sign(home.x);
+  float move=8.45*(1.-exp(-q*.156));
+  float line=sin(q*.614+home.z*.097+home.x*.04);
+  float surge=smoothstep(2.,9.,q)*(1.41*line+pressure*side*3.85+.57*sin(q*1.07+seed*2.));
+  origin.x-=side*(move-surge);
+  k=q>.0&&respite<.1?1.:0.;
+  device=-max(.0001,fract(abs(move-surge)*.64855));
   float x=origin.x,z=origin.z;
   origin.y+=.29*(sin(.078*x)-sin(.078*home.x))*cos(.082*z)+.17*(cos(z*.123+x*.063)-cos(z*.123+home.x*.063));
  }
@@ -104,7 +106,7 @@ void main(){
  }
  #endif
  if(k==2.){
-   float rise=smoothstep(28.+seed*6.,31.+seed*6.,age);
+   float rise=smoothstep(.17+seed*.49,.47+seed*.49,moon);
    tilt*=1.-rise;alive=rise;
  }
 
@@ -207,7 +209,7 @@ void main(){
  if(alive>.5){
   float fore=smoothstep(.11,.53,p.x);
   float breathe=sin(phase*1.49);
-  float stride=k==3.?smoothstep(.28,1.,age)*(1.-smoothstep(3.38,4.14,age)):0.;
+  float stride=k==3.&&act<.5?smoothstep(.28,1.,age)*(1.-smoothstep(3.38,4.14,age)):0.;
   float legphase=age*5.12+3.14159*(step(.0,p.z)+fore)+seed*1.2;
   float lift=sin(legphase);
   float beat=(.026*sin(phase*.84)+stride*.05*sin(age*10.24))*smoothstep(.5,1.64,p.x);
@@ -334,8 +336,10 @@ float segment(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-d*sat(dot(p-a,d
 float motif(vec2 uv,float code){
  vec2 z=(uv-vec2(.434,.5))*vec2(1.6,1.);
  float a=atan(z.y,z.x),r=length(z),k=5.+mod(code,7.);
- float petal=abs(r-.199-.078*cos(a*k));
+ float petal=abs(r-.199-(.052+.016*mod(floor(code/7.),3.))*cos(a*k+code*.28));
  float mark=min(abs(r-.094),abs(r-.309));
+ if(code>=7.&&code<18.)mark=min(mark,abs(abs(z.x)+abs(z.y)-.357));
+ if(code>=14.&&code<18.)petal=min(petal,abs(length(z*vec2(1.,1.61))-.206));
  float border=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
  float line=min(min(petal,mark),min(abs(border-.054),abs(border-.079)));
  // The great ape on the chariot standard, in profile, tail curling overhead.

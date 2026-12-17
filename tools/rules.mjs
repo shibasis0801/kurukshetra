@@ -9,6 +9,10 @@ const dt = 1 / 30,
 const record = (role) => ({ role, saved: [], done: [false, false, false] })
 const world = field(0)
 assert.equal(world.divisions.length, 18)
+assert.equal(world.divisions.filter((d) => d.formation === 'Vajra').length, 7)
+assert.equal(world.divisions.filter((d) => d.formation === 'Sarvatobhadra').length, 11)
+assert.ok(world.entries.some((e) => e.model === 'krishna'))
+assert.ok(field(2).entries.some((e) => e.model === 'gandhari'))
 assert.equal(
   world.divisions.reduce((sum, d) => sum + d.counts.reduce((a, b) => a + b, 0), 0),
   9504,
@@ -34,10 +38,17 @@ for (let role = 0; role < 4; role++) {
     const { b, events, truce, moon } = trial(role, i, rec, true, 30, true)
     assert.equal(b.finished, true)
     assert.ok(events.includes('hit') && events.includes('clear') && events.includes('parry'))
-    if (i === 1) assert.ok(truce > 18 && moon)
+    if (i === 1) assert.ok(truce > 45.8 && truce < 46.2 && moon)
+    if (i === 2) {
+      assert.ok(b.transition > 2.4)
+      b.action('call', 0)
+      b.action('call', 0)
+      assert.equal(events.filter((e) => e === 'unanswered').length, 1)
+    }
     const restored = battle(field(i), rec, () => {}, b.serialize())
     assert.ok(restored.finished && restored.phase() === 'peace')
     assert.equal(restored.nextEnemy(), null)
+    if (i === 2) assert.ok(restored.lastCall)
     const unguarded = trial(role, i, record(role), false).b
     if (unguarded.hero.hp === 0) noBlockLosses++
   }

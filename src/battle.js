@@ -154,6 +154,10 @@ export function battle(world, record, emit, restored = null) {
     deflect = 0,
     deflectSide = 0,
     swept = restored?.swept || 0
+  const respite = 46
+  let truceStart = restored?.truceStart ?? null,
+    lastCall = !!restored?.lastCall,
+    fade = 0
   let elapsed = restored?.elapsed || 0,
     ended = !!restored?.finished,
     carried = null,
@@ -216,6 +220,33 @@ export function battle(world, record, emit, restored = null) {
     losses = { yours: 0, theirs: 0 }
   let won = restored?.won || 0
   const saved = record.saved
+  let vignettes = restored?.vignettes ?? 0
+  const threads = world.marks.filter((m) => m.id === 0 || m.id === 1)
+  const observations = [
+    [
+      'The water carrier fills two cups and sets one on the Kuru side of the road.',
+      'The Kuru drummer raises his hands. He is waiting for Bhishma.',
+    ],
+    [
+      'The carrier is back. The jar at his feet has split.',
+      'The drummer ties a strip of cloth around his wrist. His drum is quiet.',
+    ],
+    [
+      'Only the broken jar marks the place where the water carrier stood.',
+      'The drummer has lived through the night. He is listening for the men of his company.',
+    ],
+  ]
+  function witness() {
+    if (vignettes === 3 || elapsed < 5 || (act === 2 && !ended)) return
+    for (const marker of threads) {
+      const bit = 1 << marker.id
+      if (vignettes & bit || distance(hero, marker.entity) > 3.9) continue
+      if (marker.id === 1 && act === 0) emit('fieldDrum', marker.entity)
+      vignettes |= bit
+      emit('witness', observations[act][marker.id])
+      return
+    }
+  }
   const fallenIds = new Set(restored?.down || Array.from({ length: won }, (_, id) => id))
   const rescueCount = () => saved.filter((i) => ~~(i / 3) === act).length
   for (let i = 0; i < 3; i++) {
@@ -282,7 +313,7 @@ export function battle(world, record, emit, restored = null) {
         0.919 + 0.16 * rand(),
         !ended,
       )
-      const start = 0.55 + rand() * 4.189 + row * 0.489
+      const start = (act === 0 ? 4.21 : 0.55) + rand() * 4.189 + row * 0.489
       fighters.push({
         a,
         b,
@@ -345,12 +376,29 @@ export function battle(world, record, emit, restored = null) {
     } else if (e.down) e.hidden = true
     threats.push(e)
   }
+  // Existing saves made beyond the first wave resume past the ceasefire.
+  if (
+    act === 1 &&
+    restored &&
+    !('truceStart' in restored) &&
+    (ended || threats.slice(3).some((e) => e.down || !e.hidden))
+  )
+    truceStart = elapsed - respite
+  const nightRest = () => (truceStart === null ? 0 : clamp(elapsed - truceStart, 0, respite))
+  const combatTime = () => elapsed - nightRest()
+  const sleepWeight = () =>
+    ramp(0.47, 3.71, nightRest()) * (1 - ramp(respite - 7, respite - 0.32, nightRest()))
   function phase() {
     if (ended) return 'peace'
-    if (act === 1 && elapsed > 11 && elapsed < 31) return 'truce'
-    if (act === 1 && elapsed >= 31) return 'moon'
+    if (truceStart !== null) return elapsed - truceStart < respite ? 'truce' : 'moon'
     return 'battle'
   }
+  function skyClock() {
+    world.moon =
+      act !== 1 ? 0 : truceStart === null ? 0 : ramp(respite - 12, respite + 5, elapsed - truceStart)
+    world.rest = sleepWeight()
+  }
+  skyClock()
   function burst(x, y, z, c, n = 6) {
     for (let i = 0; i < n; i++)
       effects.push({
@@ -437,7 +485,7 @@ export function battle(world, record, emit, restored = null) {
     for (const f of fighters) {
       if (f.done || f.b.hidden || distance(f.b, hero) > radius) continue
       f.first = true
-      f.end = act === 1 ? elapsed - clamp(elapsed - 11, 0, 20) : elapsed
+      f.end = combatTime()
       burst(f.b.x, f.b.y + 1, f.b.z, 0xffb858)
       f.done = true
       losses.theirs++
@@ -534,7 +582,13 @@ export function battle(world, record, emit, restored = null) {
       )
       return
     }
-    if (ended) return
+    if (ended) {
+      if (act === 2 && k === 'call' && !lastCall) {
+        lastCall = true
+        emit('unanswered')
+      }
+      return
+    }
     if (k === 'lock') {
       lock = lock ? null : nextEnemy()
       return
@@ -560,7 +614,11 @@ export function battle(world, record, emit, restored = null) {
       evade = evadeSeconds
       emit('dodge')
     }
-    if (k === 'call' && special <= 0) {
+    if (k === 'call' && phase() === 'truce') {
+      emit('hint', 'A truce holds until moonrise')
+      return
+    }
+    if (k === 'call' && special <= 0 && phase() !== 'truce') {
       special = 13
       signal = 4.7
       hero.hp = min(stats.life, hero.hp + 24)
@@ -835,7 +893,8 @@ export function battle(world, record, emit, restored = null) {
         continue
       }
       if (e.hidden) {
-        if (truce || t < e.start || e.id > won + 3) continue
+        if (truce || t < e.start || e.id > won + 3 || (act === 1 && truceStart === null && e.id >= 3))
+          continue
         deploy(e)
       }
       e.delay -= dt
@@ -843,7 +902,7 @@ export function battle(world, record, emit, restored = null) {
       if (truce) {
         e.recover = 0
         e.wind = 0
-        moveTo(e, e.x, e.z, e.yaw, 0, ramp(11, 14, elapsed) * (1 - ramp(28, 31, elapsed)) * 1.54)
+        moveTo(e, e.x, e.z, e.yaw, 0, sleepWeight() * 1.54)
         continue
       }
       if (t < e.start) continue
@@ -941,15 +1000,39 @@ export function battle(world, record, emit, restored = null) {
         e.vz = clamp((e.z - e.beforeZ) / dt, -5.7, 5.7)
       }
     for (let i = 0; i < supports.length; i++) {
-      const f = supports[i],
-        b = nextEnemy()
-      if (b && !truce && (signal > 0 || (t >= 4.25 && distance(b, hero) < 5 && i === 0))) {
-        if (walk(f, b.x - 0.48, b.z + 0.66 * (i - 1), 5.42, dt, 0.78) < 1.1) {
+      const f = supports[i]
+      if (act === 0 && t < 4.14) continue
+      // One companion holds the nearest approach. The others pick different
+      // flanks, and move between the litter and its pursuers during a rescue.
+      let b = null,
+        score = Infinity
+      for (const e of threats) {
+        if (e.down || e.hidden) continue
+        const reach = distance(e, hero)
+        if (reach > (signal > 0 ? 18 : carried ? 12 : i === 0 ? 6.4 : 4.75)) continue
+        const cost = reach + 0.32 * distance(f, e) + (i && supports[i - 1].mark === e ? 4 : 0)
+        if (cost < score) {
+          b = e
+          score = cost
+        }
+      }
+      f.mark = b
+      if (b && !truce) {
+        const line = direction(hero, b)
+        const aimX = b.x + 0.97 * sin(line) + 0.61 * (i - 1) * cos(line),
+          aimZ = b.z + 0.97 * cos(line) - 0.61 * (i - 1) * sin(line)
+        if (walk(f, aimX, aimZ, carried ? 6.3 : 5.42, dt, 0.19) < 0.67) {
           moveTo(f, f.x, f.z, direction(f, b), 5)
           f.data[11] = (t * 1.93 + i * 0.33) % 1
           if (f.delay <= 0 && f.data[11] >= enemyContact && f.data[11] < enemyContact + 0.216) {
-            harm(b, signal > 0 ? 5 + morale * 0.091 : 4)
-            f.delay = 1.98
+            if (signal > 0 || carried || i === 0)
+              harm(b, signal > 0 ? 5 + morale * 0.091 : carried ? 9 : 3)
+            else {
+              burst(b.x, b.y + 1.11, b.z, 0xffbc6b, 3)
+              b.hp = max(1, b.hp - 1.65)
+            }
+            if (carried && !b.boss && distance(hero, b) < 3.66) b.shock = max(b.shock, 0.423)
+            f.delay = carried ? 1.18 : 2.12
           }
         }
       } else walk(f, hero.x - 2.66 + i * 1.04, hero.z + 1.57 + sin(i), 3.96, dt, 1.11)
@@ -958,19 +1041,26 @@ export function battle(world, record, emit, restored = null) {
   }
   function front(t) {
     const truce = phase() === 'truce'
-    world.advance = t
-    world.pressure = (morale - 50) / 50
+    world.advance = max(0, t - (act === 0 ? 4.15 : 0))
+    world.pressure = mix(world.pressure || 0, (morale - 50) / 50, 1 - Math.exp(-frontDt * 1.32))
     for (const f of fighters) {
       const { a, b, x, z, phase: p } = f
       if (ended && !f.done) {
         a.hidden = b.hidden = true
         continue
       }
-      if (f.done && t > f.end + 1.62) continue
+      if (f.done && t > f.end + 1.62) {
+        const other = f.first ? a : b
+        if (!truce && abs(other.z - hero.z) < 46) {
+          const side = f.first ? -1 : 1
+          const shift = world.pressure * 3.54 + sin(0.31 * t + z * 0.12) * 1.34
+          walk(other, x + shift + side * 1.42, z + sin(p + 0.44 * t) * 1.41, 1.69, frontDt, 0.33)
+        }
+        continue
+      }
       if (truce) {
         for (const e of [a, b])
-          if (!f.done)
-            moveTo(e, e.x, e.z, e.yaw, 0, ramp(11, 13, elapsed) * (1 - ramp(27, 31, elapsed)) * 1.54)
+          if (!f.done) moveTo(e, e.x, e.z, e.yaw, 0, e.data[5] < 0.64 ? sleepWeight() * 1.55 : 0)
         continue
       }
       if (t >= f.end) {
@@ -1001,7 +1091,7 @@ export function battle(world, record, emit, restored = null) {
       for (let s = -1; s <= 1; s += 2) {
         const e = s === -1 ? a : b
         const drift = 0.44 * sin(t * 1.79 + p),
-          target = x + 0.619 * s + drift
+          target = x + 0.619 * s + drift + world.pressure * 1.74
         if (abs(e.x - target) > 0.724) {
           walk(e, target, z, f.speed, frontDt)
         } else {
@@ -1027,6 +1117,10 @@ export function battle(world, record, emit, restored = null) {
       moveTo(hero, hero.x, hero.z, hero.yaw, 0, ramp(0, 0.81, death) * 1.571)
       return
     }
+    if (fade > 0) {
+      fade = max(0, fade - dt)
+      dt *= 0.24 + 0.76 * ramp(0.0, 0.96, Math.abs(1.25 - fade))
+    }
     if (buffer && (buffer.ttl -= dt) <= 0) buffer = null
     if (freeze > 0) {
       freeze -= dt
@@ -1037,6 +1131,21 @@ export function battle(world, record, emit, restored = null) {
       dt *= 0.46
     }
     elapsed += dt
+    if (
+      act === 1 &&
+      !ended &&
+      truceStart === null &&
+      won >= 3 &&
+      threats.slice(0, 3).every((e) => e.down) &&
+      attack <= 0 &&
+      freeze <= 0
+    ) {
+      truceStart = elapsed
+      buffer = null
+      lock = null
+      // Already flying arrows land harmlessly while search parties cross.
+    }
+    skyClock()
     riposte -= dt
     if (
       attack > 0 &&
@@ -1067,17 +1176,24 @@ export function battle(world, record, emit, restored = null) {
       guard = false
       action(pending.k, pending.yaw)
     }
+    if (!fly) witness()
     if (!fly) motion(dt, input, yaw)
     else moveTo(hero, hero.x, hero.z, hero.yaw)
     if (!ended) {
-      let t = act === 1 ? elapsed - clamp(elapsed - 11, 0, 20) : elapsed
+      let t = combatTime()
       // Integrate at presentation rate. Do not step the adjacent line at 29 Hz.
       frontDt = dt
       front(t)
       if (!fly) fight(dt, t)
       bows.advance(dt, phase() !== 'truce' && hero.hp > 0)
-      if (hero.hp > 0 && won >= c.goal && rescueCount() >= c.rescues && (act !== 1 || elapsed > 32.2)) {
+      if (
+        hero.hp > 0 &&
+        won >= c.goal &&
+        rescueCount() >= c.rescues &&
+        (act !== 1 || phase() === 'moon')
+      ) {
         ended = true
+        if (act === 2) fade = 2.5
         for (const e of threats) if (!e.down) e.hidden = true
         for (const f of fighters) for (const e of [f.a, f.b]) if (!e.tilt) e.hidden = true
         for (const e of supports) e.hidden = true
@@ -1167,6 +1283,15 @@ export function battle(world, record, emit, restored = null) {
     get damage() {
       return max(0, shaken)
     },
+    get remainingRest() {
+      return phase() === 'truce' ? respite - nightRest() : 0
+    },
+    get transition() {
+      return fade
+    },
+    get lastCall() {
+      return lastCall
+    },
     get finished() {
       return ended
     },
@@ -1187,6 +1312,9 @@ export function battle(world, record, emit, restored = null) {
         ability,
         special,
         finished: ended,
+        truceStart,
+        lastCall,
+        vignettes,
         down: [...fallenIds],
         rivals: threats.map((e) => [e.x, e.z, e.hp, e.hidden, e.yaw]),
       }

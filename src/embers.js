@@ -130,6 +130,32 @@ export function embers(scene) {
         )
       }
     }
+    // Dust follows the advancing ranks and settles while the torches are out.
+    if (world.advance > 0.2 && world.act !== 2 && !world.settled) {
+      const drift = world.advance
+      const shift = 8.45 * (1 - Math.exp(-0.156 * drift))
+      const alpha = (1 - (world.rest || 0)) * Math.min(1, drift / 2)
+      for (const div of world.divisions) {
+        const side = div.side ? 1 : -1
+        for (let j = 0; j < 7; j++) {
+          const f = (j * 0.846 + drift * 0.136) % 1
+          const x = div.x + side * (j * 1.74 - shift) + f * f * 3.65
+          const z = div.z - 9 + j * 3.4
+          if ((x - eye.x) ** 2 + (z - eye.z) ** 2 > 190 ** 2) continue
+          const day = world.act === 0
+          add(
+            x,
+            0.81 + f * 3.1,
+            z,
+            day ? 0.56 : 0.115,
+            day ? 0.346 : 0.14,
+            day ? 0.16 : 0.168,
+            5 + f * 8,
+            -0.181 * alpha * sin(Math.PI * f),
+          )
+        }
+      }
+    }
     if (eye.y < 12) {
       const alpha = world.act === 1 ? 0.076 : 0.135
       for (const [u, y, v, p] of drift) {

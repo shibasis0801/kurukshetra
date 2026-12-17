@@ -97,12 +97,15 @@ export function field(act, veil = false) {
     const side = +(a >= 7),
       i = a - (side ? 12 : 3),
       sign = side ? 1 : -1,
-      z0 = i * (side ? 27 : 34),
-      x0 = sign * ((side ? 21 : 19) + abs(i) * (side ? 1.7 : 9.5)),
+      z0 = i * (side ? 26 : 33) + 1.3 * sin(i * 4.5),
+      // The centre of the Vajra leads. The facing line curves forward on
+      // both flanks. These are staged interpretations, not measured layouts.
+      x0 = sign * (side ? 36.8 - 0.716 * i * i : 17.8 + 12.2 * abs(i)),
       c = colors[a]
     let d = {
       side,
       name: flags[a],
+      formation: side ? 'Sarvatobhadra' : 'Vajra',
       x: x0,
       z: z0,
       color: c,
@@ -129,8 +132,24 @@ export function field(act, veil = false) {
     }
     for (let f = 0; f < 33; f++)
       for (let j = 0; j < 16; j++) {
-        const x = x0 + sign * (1.4 + 3 * f + 0.37 * r()),
-          z = z0 + (j - 7.5) * 1.426 + 0.4 * r()
+        const band = Math.floor(f / 6),
+          column = Math.floor(j / 4),
+          line = (j - 7.5) * 1.306,
+          depth = 2.463 * f + band * 2.07,
+          taper = side ? 0.966 : 0.61 + 0.49 * min(1, f / 11),
+          offset = side
+            ? -0.0265 * i * line - 0.016 * line * line
+            : 0.64 * abs(line) * (1 - min(f / 23, 1)) + 0.27 * Math.sign(i) * line,
+          x =
+            x0 +
+            sign * (1.66 + depth + offset + 0.78 * r() + 1.04 * sin(column * 9.32 + band * 7 + a * 1.27)),
+          z =
+            z0 +
+            taper * line +
+            (column - 1.5) * 0.68 +
+            0.51 * r() +
+            1.6 * sin(a + 0.18 * f) +
+            0.011 * i * depth
         const s = 0.897 + 0.164 * r(),
           rot = sign * PI * 0.5 + (r() - 0.5) * 0.51,
           shade = r(),
@@ -169,7 +188,7 @@ export function field(act, veil = false) {
     for (let k = 0; k < 28; k++) {
       const big = k % 7 === 0,
         x = x0 + sign * (4 + 3.07 * k),
-        z = z0 + 12.7,
+        z = z0 + 12.7 + 1.84 * sin(0.296 * k + a) + 0.027 * i * k,
         az = side ? PI : 0
       const fall = life(),
         hue = r() > 0.351 ? 0xb67e55 : 0x69443d
@@ -196,6 +215,25 @@ export function field(act, veil = false) {
         d.vehicles[vs]++
         if (vs !== 2) put(vs ? 'ruin' : 'wagon', x + sign * 3, z + 1.86, az, 0.85, c, vs ? -0.58 : 0)
       }
+    }
+  }
+  // Baggage and supply trains travel behind the fighting ranks. Use their
+  // own stream so changes to these objects never reassign a person's fate.
+  const pack = rng(2082)
+  for (const division of divisions) {
+    const s = division.side ? 1 : -1
+    for (let j = 0; j < 3; j++) {
+      const x = division.x + s * (98 + j * 4.64),
+        z = division.z - 7 + j * 4.97 + pack()
+      put(act && pack() < 0.7 ? 'ruin' : 'wagon', x, z, division.side ? PI : 0.11, 0.744, division.color)
+      for (let n = 0; n < 4; n++)
+        put(
+          n % 2 ? 'pot' : 'kit',
+          x + pack() * 2,
+          z - 1.43 + pack() * 0.91,
+          pack() * tau,
+          0.71 + pack() * 0.36,
+        )
     }
   }
   for (let i = 0; i < 96; i++) {
@@ -386,8 +424,18 @@ export function field(act, veil = false) {
       named(9, put('woman', -2.928, -4.623, -1.07, 0.974, 0x702024))
       named(10, put('woman', -0.96, -6.231, 1.02, 1.002, 0xdfb87c))
       const living = ['Yudhishthira', 'Bhima', 'Arjuna', 'Nakula', 'Sahadeva', 'Krishna', 'Satyaki']
+      const vigil = [
+        [-3.62, -5.53, -1.89],
+        [-7.74, -10.31, 2.7],
+        [2.77, -8.88, 1.73],
+        [-5.79, -11.77, -0.71],
+        [-4.66, -12.19, 1.29],
+        [1.33, -8.64, -1.43],
+        [4.66, -11.01, 0.51],
+      ]
       for (let i = 0; i < 7; i++) {
-        const e = put('prince', -6.78 + i * 1.216, -13.41 + sin(i), PI - 0.28, 1, colors[i])
+        const [x, z, a] = vigil[i]
+        const e = put('prince', x, z, a, 1, colors[i])
         if (i === 5) e.model = 'krishna'
         marks.push({ id: 45 + i, name: living[i], x: e.x, y: e.y + 1.48, z: e.z, entity: e })
       }

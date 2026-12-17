@@ -1252,3 +1252,38 @@ th:first-child {
     right: calc(var(--x) + 48px);
   }
 }
+
+#hud::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  background: #1b1615;
+  opacity: var(--dusk, 0);
+  pointer-events: none;
+}
+#topbar,
+#vitals,
+#powerline,
+#touch button {
+  transition: opacity 0.72s;
+}
+#hud.aftermath :is(#topbar, #vitals, #powerline, #hit, #heavy, #dodge, #guard, #gift) {
+  opacity: 0;
+  pointer-events: none;
+}
+#hud.aftermath #task {
+  display: none;
+}
+#hud.aftermath #progress {
+  font: 19px Text;
+  letter-spacing: 0.02em;
+}
+@media (prefers-reduced-motion: reduce) {
+  #topbar,
+  #vitals,
+  #powerline,
+  #touch button {
+    transition: none;
+  }
+}

@@ -172,6 +172,23 @@ export function streaks(scene) {
         line(eye, a.x, a.y, a.z, dx * 2.1, dy * 2.1, dz * 2.1, a.fire ? 0.039 : 0.018, 0.68)
       }
     }
+    // Distant archers exchange volleys over the line. They remain scenery
+    // outside the duel radius and cannot damage a player without warning.
+    if (world.advance > 4 && world.act < 2 && !world.settled && !world.rest) {
+      for (let n = 0; n < 7; n++) {
+        const f = ((world.advance + n * 2.09) % 7.7) / 2.4
+        if (f > 1) continue
+        const s = n % 2 ? 1 : -1
+        for (let j = 0; j < 22; j++) {
+          const z = (n - 3) * 29 + sin(33 * j) * 10.21 + 5 * f
+          if (Math.abs(z) < 13) continue
+          const x = s * (31 + cos(j) * 5.13) * (1 - 2 * f)
+          const y = 1.21 + (40 + 9 * sin(j * 1.94)) * f * (1 - f)
+          color(0.388, 0.248, 0.138)
+          line(eye, x, y, z, 0.914 * s, (f - 0.5) * 1.71, -0.071, 0.024, 0.92)
+        }
+      }
+    }
     stroke(world.player, eye)
     for (const a of world.arcs || []) ribbon(a)
     color(3.6, 1.84, 0.433)

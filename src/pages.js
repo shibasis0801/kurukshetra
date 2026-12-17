@@ -57,6 +57,7 @@ export function pages(tab, a, game, cfg, record, dead) {
  <label>Look sensitivity<input id="sensitivity" type="range" min=".25" max="2.9" step=".05" value="${cfg.sensitivity}"></label>
  ${[
    ['subtitles', 'Subtitles'],
+   ['narrate', 'Sanjaya narration · local English voice when available'],
    ['reduced', 'Reduced motion'],
    ['veil', 'Cover more fallen people'],
    ['meter', 'Frame rate and resolution'],
@@ -76,21 +77,13 @@ export function pages(tab, a, game, cfg, record, dead) {
         .toLocaleString('en')
     const tr = (n, k, i) =>
       '<tr><td>' + n + '</td><td>' + sum(0, k, i) + '</td><td>' + sum(1, k, i) + '</td></tr>'
-    const complete = record.done.every(Boolean),
-      totals = Object.values(record.results || {})
     const final =
-      complete && game?.finished
-        ? `<h2>The conches fall silent</h2><p>${game.stats.name} held the crossing from the first morning to the last stand.</p>
-   ${line(
-     'Advances repelled',
-     totals.reduce((n, t) => n + t.repelled, 0),
-   )}
-   ${line(
-     'Timed guards',
-     totals.reduce((n, t) => n + t.parries, 0),
-   )}
-   ${line('People brought to safety', record.saved.length + ' / 9')}
-   <p>You can return to the field to help those still waiting.</p>`
+      game?.finished && a.world.act === 2
+        ? '<h2>The conches fall silent</h2><p>Sanjaya spoke to the king. “The women are walking among the broken wheels. Each calls a name that once turned a head.”</p><p>' +
+          (game.lastCall
+            ? 'One conch sounded across the field. None answered.'
+            : 'You may return to the road and sound your conch.') +
+          '</p>'
         : ''
     return `${final}<h2>The two hosts</h2><p>${title}. Seven Pandava divisions face eleven Kaurava divisions. The people in these two records are the represented ranks at the start of this phase. The skirmish around you is tracked separately.</p>
    <table><tr><th>Depicted ranks</th><th>Pandava</th><th>Kaurava</th></tr>
@@ -103,13 +96,13 @@ export function pages(tab, a, game, cfg, record, dead) {
    <small>The ordinary people you can save are original characters.</small>`
   }
   if (tab === 'credits')
-    return `<h2>Sources & credits</h2><p>Kurukshetra is a playable interpretation of the Mahabharata. The chronology is condensed. Terrain, dress, badges, formations, powers and the people you rescue are artistic inventions. The encounter at the crossing is fictional.</p>
+    return `<h2>Sources & credits</h2><p>Kurukshetra is a playable interpretation of the Mahabharata. The chronology is condensed. Terrain, dress, badges, formations, powers and the people you rescue are artistic inventions. The encounter at the crossing, Sanjaya’s lines and the Vajra and Sarvatobhadra arrangements are dramatic interpretations. Optional spoken narration uses an English voice installed on the device.</p>
  <h3>The epic</h3><small>K. M. Ganguli, English translation. Section numbers follow Wisdom Library.</small><ul>${books.map(([id, name, n]) => '<li>' + link('https://www.wisdomlib.org/hinduism/book/the-mahabharata-mohan/d/doc' + id + '.html', name) + ' · ' + n + '</li>').join('')}</ul>
  <h3>Visual references</h3><p>${link('https://www.clevelandart.org/art/2003.111', 'Cleveland Museum of Art, 2003.111')} and ${link('https://asia.si.edu/explore-art-culture/collections/search/edanmdm%3Afsg_F1975.5/', 'National Museum of Asian Art, F1975.5')}. Later artists’ interpretations informed the visual research.</p>
  <h3>People & motion</h3><p>${link('https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html', 'MakeHuman Community')} core geometry and system skins, CC0. Adapted MPFB facial morphs, expression data and material maps from our Akbar project. Mika Suominen · ${link('https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html', 'Faceunits 01 and Visemes 01')}. CC0 facial maps by ${link('https://static.makehumancommunity.org/assets/assetpacks/skins01.html', 'CutOff3D')} and ${link('https://static.makehumancommunity.org/assets/assetpacks/skins02.html', 'Mindfront')}. Compressed surfaces encoded with ${link('https://github.com/ARM-software/astc-encoder', 'Arm ASTC Encoder')}. The brass finish uses a crop of Rico Cilliers’ scanned vessel. Motion data from the ${link('https://mocap.cs.cmu.edu/', 'Carnegie Mellon University Motion Capture Database')}, recorded with funding from NSF EIA-0196217. New clothing, regalia, animals, vehicles and battle animation for this game.</p>
  <h3>Scans, materials & sky</h3><small>${link('https://polyhaven.com/license', 'Poly Haven · CC0')}. Geometry simplified and textured for real time. Sky reoriented and graded.</small><ul>${resources.map((a) => '<li>' + ph(...a) + '</li>').join('')}</ul>
  <h3>Score</h3><p>Original music for the morning, moonrise and the last stand. Flute, violin, harp and cello notes from ${link('https://github.com/sgossner/VSCO-2-CE', 'Versilian Studios Chamber Orchestra 2 · Community Edition')}, CC0. Recorded by Sam Gossner and Simon Dalzell. Sample editing by Elan Hickler of Soundemote. Additional field sounds adapted from Akbar, with ${link('https://freesound.org/people/nickcase/sounds/552692/', 'nickcase · crowd')} and ${link('https://freesound.org/people/craigsmith/sounds/483355/', 'craigsmith · timber')} under CC0.</p><h3>Field recordings</h3><small>Freesound · CC0. The four conch identities and Bhishma’s opening call are interpretations made from two recordings. Layered movement, impacts, breath and elephant calls use original sound design. The Kuru captains are fictional opponents.</small><ul>${fx.map(([by, id, n]) => '<li>' + link('https://freesound.org/people/' + by + '/sounds/' + id + '/', n) + ' · ' + by + '</li>').join('')}</ul>
- <h3>Production</h3><p>Built on ${link('THREE-LICENSE.txt', 'Three.js')}. Motion pipeline, temporal reconstruction, processed materials and input design adapted from our Konark and Akbar games. Offline processing with meshoptimizer, scikit-image, FFmpeg and Sharp. Type under the SIL Open Font License, ${link('fonts/cinzel.txt', 'Cinzel')}, ${link('fonts/cormorant-garamond.txt', 'Cormorant Garamond')} and ${link('fonts/manrope.txt', 'Manrope')}.</p>`
+ <h3>Production</h3><p>Built on ${link('THREE-LICENSE.txt', 'Three.js')}. Motion pipeline, ambient occlusion with the Jimenez multi-bounce approximation, temporal reconstruction, processed materials and input design adapted from our Konark and Akbar games. Offline processing with meshoptimizer, scikit-image, FFmpeg and Sharp. Type under the SIL Open Font License, ${link('fonts/cinzel.txt', 'Cinzel')}, ${link('fonts/cormorant-garamond.txt', 'Cormorant Garamond')} and ${link('fonts/manrope.txt', 'Manrope')}.</p>`
   return `<h2>${dead ? 'You have fallen' : game ? game.stats.name + ' · ' + title : 'One road through the war'}</h2><p>${dead ? 'Return to this phase with your strength restored. People already carried to safety stay safe.' : game?.finished ? 'The road is safe for now. Walk the field or continue.' : 'Hold the crossing for the Pandava host. Break the opposing advance, rally your companions and bring the wounded to the water stop. One mission carries you from the first conch to the last silence.'}</p>
  ${game ? line('People brought to safety', record.saved.length) + line('Timed guards', game.parries) + line('Morale', Math.round(game.morale) + '%') : ''}
  <p>Click to strike, hold the right button to guard. Dodge with Space. Use E near a wounded person, then follow the gold marker. Use G to survey the field.</p><small>Content includes fallen people and animals. More coverings are available in Settings.</small>`

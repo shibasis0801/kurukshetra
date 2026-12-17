@@ -184,7 +184,6 @@ export function sound() {
     if (a === 3) {
       play('night', 0.154, 'field', { loop: true, rate: 0.59, pan: 0.41 })
       play('fire', 0.095, 'field', { loop: true, rate: 0.73, pan: -0.59 })
-      signal('Panchajanya', 1.13, 0.46)
       return
     }
     const token = generation,
@@ -240,6 +239,8 @@ export function sound() {
         fx(11, 0.39, 1.38, null, 'action', 0.063)
       }
     }
+    if (k === 'unanswered') signal(heroCalls[role], 0.11, 0.93)
+    if (k === 'fieldDrum') fx(10, 0.398, 0.843, p, 'field')
     if (k === 'drum') fx(10, 0.436, 0.92, null, 'ui')
     if (k === 'power') {
       fx(10, 0.741, 0.78)
@@ -271,7 +272,7 @@ export function sound() {
       : 0
     const opening = phase === 0 && now - started < 4.28
     target('crowd', opening || truce ? 0.02 : 0.39 + threat * 0.51, 0.6)
-    target('music', opening ? 0.17 : truce ? 0.32 : 0.64 + threat * 0.17)
+    target('music', opening ? 0.06 : truce ? 0.14 : 0.64 + threat * 0.17)
     target('pulse', truce || opening ? 0 : threat * (0.32 + 0.005 * game.morale), 0.32)
     if (sky) return
     if (phase > 0 && now > nextFire) {
@@ -289,7 +290,8 @@ export function sound() {
     }
     if (phase === 1 && now > nextBreath) {
       const e = game.reach()
-      if (e && Math.hypot(e.x - position.x, e.z - position.z) < 25) fx(7, 0.24, 0.89, e, 'voice')
+      if (e && Math.hypot(e.x - position.x, e.z - position.z) < 25)
+        fx(7, truce ? 0.44 : 0.24, 0.89, e, 'voice')
       nextBreath = now + 2.4 + Math.random() * 0.7
     }
     if (now > nextAnimal && !truce && !opening) {

@@ -150,6 +150,7 @@ export function world(canvas) {
     broadMatrix: new T.Matrix4(),
     advance: 0,
     pressure: 0,
+    respite: 0,
     printMap: null,
     rigPoses: rigMap(),
     previousPose: v(),
@@ -517,8 +518,9 @@ export function world(canvas) {
       c.y = ground(c.x, c.z)
       c.radius = Math.hypot(c.right - c.left, c.far - c.near) * 0.5 + 3
       const margin = c.k === 'tree' ? 11 : c.k === 'horse' || c.k === 'elephant' ? 6 : 4
-      c.bounds.min.set(c.left - margin, -4, c.near - margin)
-      c.bounds.max.set(c.right + margin, c.k === 'tree' ? 26 : 15, c.far + margin)
+      const reach = person.has(c.k) ? 15 : margin
+      c.bounds.min.set(c.left - reach, -4, c.near - margin)
+      c.bounds.max.set(c.right + reach, c.k === 'tree' ? 26 : 15, c.far + margin)
       c.b.attr.needsUpdate = true
     }
     entryCount = world.entries.length
@@ -819,7 +821,8 @@ export function world(canvas) {
     uniforms.stridePose.value.set(pp?.stride ?? 0, pp?.gait ?? 0)
     if (pp) uniforms.previousPose.value.set(pp.mode, pp.progress, pp.weight)
     else uniforms.previousPose.value.set(0, 0, 0)
-    let moon = ramp(3, 38, age)
+    let moon = world.moon ?? 0
+    uniforms.respite.value = world.rest || 0
     uniforms.moon.value = moon
     const sun = uniforms.sun.value
     sun

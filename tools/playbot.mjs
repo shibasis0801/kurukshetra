@@ -21,7 +21,16 @@ export function trial(role, i, rec, defend = true, hz = 30, check = false) {
       first = b.age
       assert.ok(first >= 4.24 && Math.hypot(e.x - h.x, e.z - h.z) > 25)
     }
-    if (rest) truce += dt
+    if (rest) {
+      if (check && !truce) {
+        assert.equal(b.won, 3)
+        assert.ok(b.threats.slice(3).every((e) => e.hidden))
+        const restored = battle(field(i), rec, () => {}, b.serialize())
+        assert.equal(restored.phase(), 'truce')
+        assert.ok(Math.abs(restored.remainingRest - b.remainingRest) < 0.001)
+      }
+      truce += dt
+    }
     if (b.phase() === 'moon') moon = true
     const live = b.threats
       .filter((x) => !x.hidden && !x.down && x.wind > 0)
