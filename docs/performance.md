@@ -1,8 +1,43 @@
 # Kurukshetra performance and release checks
 
-## M1 Pro results on 17 December 2026
+## C++ and browser rendering on 17 December 2026
 
-The [public build](https://kurukshetra.shibasis.dev/) uses `main-ZFUT2MAE.js` from `29f2139`. Performance averaged above 120 FPS in each 60-second window. **The sustained 120 FPS target remains open.** No Performance run met the 8.33 ms p99 budget.
+The [live game](https://kurukshetra.shibasis.dev/) runs `main-LXURHJCM.js` from `a28fd13`. On the M1 Pro, Performance averaged **180–205 FPS** across three 60-second combat tests. The previous release averaged 132–159 in a new run of the same test. **The 120 FPS frame-time target remains open.** The slowest 1% of intervals still exceed 8.33 ms in all three acts.
+
+### Comparing combat runs
+
+On Chrome 159.0.8154.59 with ANGLE Metal, all Performance runs used 1920 × 1080, 4× MSAA and ASTC materials in a 2560 × 1440 viewport. A controller script steered Arjuna, defended and attacked while the camera swept at 180°/s. Each build used a fresh browser profile for its three acts. The hero responds to nearby opponents, so the paths and encounters vary. The differences describe these runs only.
+
+| Act | Previous FPS | Current FPS with JS | Current FPS with C++ | C++ p95 ms | C++ p99 ms | C++ worst ms | C++ over 33 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First Morning | 131.6 | 154.5 | 180.2 | 11.4 | 13.4 | 46.9 | 3 |
+| Fourteenth Night | 156.7 | 179.3 | 192.4 | 7.9 | 10.1 | 13.7 | 0 |
+| Field of Mourning | 159.0 | 186.0 | 205.3 | 6.9 | 9.1 | 15.0 | 0 |
+
+The two current FPS columns use the same build. Only visibility selection changes. The JavaScript run uses the previous grid of soldiers. The C++ path averaged 7–17% more FPS in these trials, with lower p99 frame times. Its morning and night p95 frame times were higher. The full release also uses lighter mid-distance characters and shadows, terrain multi-draw and less work on the render thread.
+
+Two morning runs each had three intervals over 33 ms. The second run, after filtering unrelated preview rebuilds, averaged 165.1 FPS with a 5.8 ms median, 12 ms p95, 13.7 ms p99 and a worst interval of 50 ms. Filtering rebuilds alone did not fix the stalls. All three main C++ runs missed the p95 target of at most 1.35 times the median.
+
+Headless Chrome ran uncapped, with vertical sync off and all sixteen game sounds routed to a silent sink. Average FPS includes the final wait for the GPU to finish. Percentiles describe animation callback intervals, excluding the explicit synchronization at either end. These measurements do not establish monitor refresh, controller latency or speaker output. Performance used 78 prewarmed shaders and an estimated 205.46 MiB for textures and render targets. Other GPU allocations are excluded. Full qualification requires three cold runs per preset and act.
+
+### What changed
+
+- The 3,302-byte C++17 WebAssembly module tests four soldiers at once, accounts for formation movement and selects one of ten draw groups. Stable groups reuse their GPU buffers. The renderer falls back to the JavaScript grid on older devices. The three-act test checked 603,625 visibility cases against a separate sphere test.
+- WebGL multi-draw skips hidden patches of the terrain while retaining the original shared edge normals. A temporary worker generates three contact maps and decodes eleven Meshopt index buffers. The new meshes share the original skin, expression and material attributes. The closest fighters, portraits, Fidelity and tiled 8K photos retain the original mesh selection.
+- **Settings** offers unaccelerated mouse input and a screen wake request during visible play. Game input still works if either request fails. The preview watcher now honors the configured SSH session and filters filesystem notifications for unrelated files.
+- All four heroes passed the mission and timing checks. Eleven of twelve unguarded runs lost. The pose check covered 4,608 samples. Browser tests included a 7680 × 4320 photo, saves, gameplay in all acts, landscape touch controls in both orientations and a full run with Worker, Wasm and terrain multi-draw masked.
+- After deployment, the HTML, main module, preparation worker, stylesheet, Meshopt license and manifest matched the local release. Chrome checked all three acts against the public site in a desktop viewport and both landscape and tall touch viewports. The worker recorded a 20.07-second sample of all four fighters with 602 frames of 1080p video and a matching AAC audio track.
+- The loopback profiler samples WebGL timer queries asynchronously. Metal can report overlapping durations. Compare individual passes and avoid summing them. Frame throughput is measured separately with the profiler disabled.
+
+A separate [60-second morning trace](benchmarks/LXURHJCM/benchmark-fast-uncapped-monitor-sweep-passes-phase=0.json) recorded intervals of 37.1 and 43.2 ms between animation callbacks. Neither interval contained a call longer than 13 ms among the 17 WebGL operations traced. One `bufferSubData` call took 14 ms just after the first stall. The cause remains unresolved. The timing wrappers add overhead, so the table excludes this run.
+
+Adaptive spot checks rendered 2176 × 1224 internally with temporal reconstruction to 2560 × 1440. The three five-second windows averaged 152.4, 144.0 and 155.6 FPS. Their p99 intervals were 11.3, 11.8 and 11.3 ms. All three met the short-run Adaptive gates. The separate diagnostic run showed median simulation cost of 0.1–0.2 ms and scene submission of 2.8–3.8 ms including driver waits.
+
+[Previous release](benchmarks/LXURHJCM/previous/benchmark-fast-uncapped-monitor-sweep.json) · [JavaScript visibility](benchmarks/LXURHJCM/benchmark-fast-uncapped-monitor-sweep-cells.json) · [C++ visibility](benchmarks/LXURHJCM/benchmark-fast-uncapped-monitor-sweep.json) · [Morning repeat](benchmarks/LXURHJCM/benchmark-fast-uncapped-monitor-sweep-phase=0.json) · [Adaptive](benchmarks/LXURHJCM/benchmark-auto-uncapped-monitor-sweep.json) · [Pass timings](benchmarks/LXURHJCM/benchmark-fast-uncapped-monitor-sweep-passes.json)
+
+## Earlier M1 Pro results on 17 December 2026
+
+The previous release used `main-ZFUT2MAE.js` from `29f2139`. Performance averaged above 120 FPS in each 60-second window. **The sustained 120 FPS target remains open.** No Performance run met the 8.33 ms p99 budget.
 
 ### Moving combat
 
