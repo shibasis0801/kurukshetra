@@ -1,5 +1,6 @@
 import { stage } from './landscape.js'
 import { streaks } from './streaks.js'
+import { atmosphere } from './atmosphere.js'
 import { finish } from './film.js'
 import { hdrRGB } from './bloom.js'
 import { contacts } from './contact.js'
@@ -133,7 +134,7 @@ export function world(canvas) {
   }
   const contact = contacts()
   const state = {
-    hearths: [new T.Vector4(), new T.Vector4()],
+    hearths: Array.from({ length: 4 }, () => new T.Vector4()),
     soleMap: contact.map,
     soleArea: contact.area,
     time: 0,
@@ -198,7 +199,8 @@ export function world(canvas) {
   const display = new T.Vector2(),
     raw = new T.Vector2()
   const resolve = reconstruction(gl, cam, post, quad, screen, state.priorVP)
-  const film = finish(gl, post, quad, screen)
+  const film = finish(gl, post, quad, screen),
+    lightField = atmosphere(gl, post, quad, screen, state)
   const fmt = hdrRGB(gl)
   const smooth = new T.WebGLRenderTarget(2, 2, {
     ...fmt,
@@ -663,7 +665,7 @@ export function world(canvas) {
       gl.setRenderTarget(null)
       resolve.reset()
     }
-    film(color.texture, 2, 2, 0)
+    film(color.texture, 2, 2, 0, 0.31, lightField.draw(cam, color, 0))
     // compileAsync links programs. First-use reflection still asks the driver for a
     // compile log, which can synchronously drain an entire queued frame on Metal.
     for (const program of gl.info.programs) {
@@ -778,6 +780,7 @@ export function world(canvas) {
     dirty = true
     temporal =
       fmt.type !== T.UnsignedByteType && q !== 'photo' && q !== 'fast' && (!mobile || q === 'balanced')
+    if (!temporal && q !== 'photo') lightField.release()
     if (q === 'ultra') resolution = min(3328, w)
     else resolution = min(mobile ? 1272 : 2176, w)
     if (temporal) {
@@ -790,26 +793,26 @@ export function world(canvas) {
     }
     since = total = 0
   }
+  const nearest = new Float32Array(4)
   function draw(t, age, portrait = false) {
     if (!world) return
     gl.info.reset()
     uniforms.time.value = t
     uniforms.age.value = age
     if (world.act) {
-      const [a, b] = state.hearths
-      let first = 1024,
-        second = 1024
-      a.w = b.w = 0
+      nearest.fill(1521)
+      const lights = state.hearths
+      for (const l of lights) l.w = 0
       for (const e of world.fires) {
         const d = (cam.position.x - e.x) ** 2 + (cam.position.z - e.z) ** 2
-        if (d >= second) continue
-        const p = d < first ? a : b
-        if (p === a) {
-          second = first
-          b.copy(a)
-          first = d
-        } else second = d
-        p.set(e.x, e.y + 0.97, e.z, 1 - ramp(16, 32, Math.sqrt(d)))
+        if (d >= nearest[3]) continue
+        let j = 3
+        for (; j > 0 && nearest[j - 1] > d; j--) {
+          nearest[j] = nearest[j - 1]
+          lights[j].copy(lights[j - 1])
+        }
+        nearest[j] = d
+        lights[j].set(e.x, e.y + 0.86, e.z, (1 - ramp(17, 39, Math.sqrt(d))) * e.scale)
       }
     }
     const pp = world.player?.previousPose
@@ -820,7 +823,7 @@ export function world(canvas) {
     uniforms.moon.value = moon
     const sun = uniforms.sun.value
     sun
-      .set(0.236, world.act === 1 ? -0.024 + 0.243 * moon : world.act === 0 ? 0.148 : 0.301, -0.972)
+      .set(0.236, world.act === 1 ? -0.024 + 0.243 * moon : world.act === 0 ? 0.148 : 0.084, -0.972)
       .normalize()
     uniforms.advance.value = world.advance || 0
     uniforms.pressure.value = world.pressure || 0
@@ -857,14 +860,22 @@ export function world(canvas) {
       gl.setClearColor(0, 1)
       gl.setRenderTarget(color)
       gl.render(scene, cam)
-      film(resolve.resolve(), display.x, display.y, world.act, 0.48)
+      const light = lightField.draw(cam, color, world.act)
+      film(resolve.resolve(), display.x, display.y, world.act, 0.48, light)
     } else {
       const target = quality === 'photo' ? color : smooth
       if (target === smooth && color.width > 2) color.setSize(2, 2)
       target.setSize(w, h)
       gl.setRenderTarget(target)
       gl.render(scene, cam)
-      film(target.texture, w, h, world.act, 0.25)
+      film(
+        target.texture,
+        w,
+        h,
+        world.act,
+        0.25,
+        target === color ? lightField.draw(cam, color, world.act) : null,
+      )
     }
   }
   function photograph(t, age) {
@@ -904,6 +915,7 @@ export function world(canvas) {
       const rgbBytes = fmt.type === T.HalfFloatType ? 8 : 4
       const pixels = raw.x * raw.y
       const persistent =
+        lightField.bytes +
         (mapSide ** 2 + broad.width ** 2) * 8 +
         state.soleMap.image.data.byteLength +
         state.rigPoses.image.data.byteLength +
@@ -914,6 +926,7 @@ export function world(canvas) {
       const bloom = ((temporal ? display.x * display.y : pixels) * rgbBytes) / 6
       return {
         ...sizes,
+        ambientPass: temporal,
         estimatedTextureMiB: +(sizes.materialMiB + (persistent + targets + bloom) / 1048576).toFixed(2),
         cells: cells.length,
         shaders: gl.info.programs.length,

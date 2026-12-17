@@ -537,20 +537,21 @@ export function stuff(kind, d) {
         z = 0.65 * sin(a)
       f.rod([x, 0.091, z], [-x * 0.48, 0.244 + 0.105 * sin(i), -z * 0.23], 0.102, 0x41281f)
     }
-    for (let i = 0; i < 9; i++)
-      f.oval(
-        0.245 * sin(i * 4),
-        0.316,
-        0.181 * cos(i * 5),
-        0.112,
-        0.184 + sin(i) * 0.141,
-        0.123,
+    for (let i = 0; i < (d === 0 ? 12 : 6); i++) {
+      const a = i * 2.4,
+        height = 0.65 + 0.59 * sin(i * 7.264) ** 2,
+        r = (0.32 * (i % 4)) / 3
+      f.sheet(
+        2,
+        d === 0 ? 6 : 3,
+        (u, t) => {
+          const w = (u - 0.5) * (0.532 - 0.167 * t)
+          return [r * sin(a) + w * cos(a), 0.114 + height * t, r * cos(a) - w * sin(a)]
+        },
         0xff9732,
         14,
-        0.2,
-        0,
-        0.34 * sin(i),
       )
+    }
   } else if (kind === 'tree') {
     const r = rng(192)
     function foliage(x, y, z, w, h, a, k) {

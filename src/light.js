@@ -1,7 +1,7 @@
 import { actionPose, samplesPerPose } from './choreography.js'
 import { clips, actionStart } from './rig.js'
 export const shared = `
-uniform vec4 hearths[2];uniform float advance,pressure;uniform float time,age,act,night,mourning,lightPass,moon;
+uniform vec4 hearths[4];uniform float advance,pressure;uniform float time,age,act,night,mourning,lightPass,moon;
 uniform vec3 sun;
 uniform sampler2D detailMap,skinMap,skyMap,terrainMap,soilMap,printMap;
 uniform sampler2D leaves,barkNormal,woodMap,linenMap,goodsMap,goodsNormal;
@@ -138,7 +138,10 @@ void main(){
  if(material==5.&&k<4.)base*=tint.rgb;
  if(material==7.)p.x+=.051*sin(time*1.81+p.x+p.z);
  if(material==9.)p.x+=uv.y*uv.y*.089*sin(time*2.43+home.x*.83+home.z*.25);
- if(material==14.){p.y*=.96+.284*sin(15.*time+p.x*129.);p.x+=.057*sin(13.*time+uv.y*5.);}
+ if(material==14.){
+  p.y*=.92+.122*sin(10.*time+position.x*11.+seed*6.);
+  p.x+=uv.y*uv.y*(.17+.136*sin(8.*time+uv.y*4.+seed*35.));
+ }
  #ifdef PERSON
  {
   float fallen=clamp(abs(tilt)*.63662,0.,1.);
@@ -262,13 +265,13 @@ void main(){
 }`
 export const air = `
 vec3 haze(float forward){
- vec3 horizon=mix(vec3(.89,.653,.442),vec3(.626,.609,.596),mourning);
+ vec3 horizon=mix(vec3(.89,.653,.442),vec3(.614,.531,.473),mourning);
  horizon=mix(horizon,vec3(.158,.244,.317)+moon*vec3(.06,.093,.104),night);
  return horizon*horizon*(1.-.4*mourning)+(1.-mourning*.36)*pow(forward,5.)*mix(vec3(.24,.192,.13),vec3(.085,.104,.115),night);
 }
 vec3 grade(vec3 c){
- c*=mix(vec3(1.),vec3(.79,.87,.958),mourning);
- c=mix(c,vec3(dot(c,vec3(.27,.64,.09))),.39*mourning);
+ c*=mix(vec3(1.),vec3(.784,.821,.914),mourning);
+ c=mix(c,vec3(dot(c,vec3(.27,.64,.09))),.27*mourning);
 
  return c;
 }
@@ -290,15 +293,18 @@ void main(){
  vec3 dusk=photo*vec3(.92,.821,.794)+vec3(.03,.034,.059);
  float lum=smoothstep(.46,.97,photo.r);
  dusk=mix(dusk,vec3(.99,.698,.427),lum*.39);
+ float bank=noise(uv*vec2(21.,46.)+vec2(-time*.004,.0))*.42+.58*noise(uv*vec2(54.,136.));
+ vec3 ashSky=mix(vec3(.347,.221,.132),vec3(.071,.091,.143),smoothstep(.018,.39,h));
+ dusk=mix(dusk,ashSky*(.61+.69*bank)+.151*photo,mourning);
  dusk=mix(dusk,photo*vec3(.496,.514,.575),mourning*.91);
  vec3 deep=vec3(.017,.035,.082)+vec3(.116,.196,.327)*pow(photo.r,2.);
  float star=hash(floor(uv*vec2(4500.,2450.)));
  deep+=vec3(.43)*step(.9993,star)*smoothstep(.08,.31,h);
  vec3 c=mix(haze(a),mix(dusk,deep,night),smoothstep(-.04,.325,h));
  float glow=exp(-r*6.)*.35+exp(-r*26.)*.48;
- c+=mix(vec3(.664,.383,.157),vec3(.365,.427,.471),night)*glow;
+ c+=mix(vec3(.664,.383,.157),vec3(.365,.427,.471),night)*glow*(1.-.73*mourning);
  float disk=(1.-smoothstep(.0187,.0208,r))*smoothstep(-.026,.018,d.y);
- c=mix(c,mix(vec3(16.,12.,6.),vec3(1.7,1.82,1.95)*(.91+.115*noise(uv*780.)),night),disk);
+ c=mix(c,mix(mix(vec3(16.,12.,6.),vec3(1.49,.708,.296),mourning),vec3(1.7,1.82,1.95)*(.91+.115*noise(uv*780.)),night),disk);
  gl_FragColor=vec4(grade(c),1.);
 }`
 export const frag =
@@ -588,7 +594,17 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
    albedo*=.938+.159*noise(hide*13.)-.15*smoothstep(.3,1.1,origin.y+1.28-place.y);
  }
  #ifdef FLAMES
- if(material==14.){float burn=noise(place.xz*9.+place.y*6.-time*6.);if(burn<.27)discard;fire=.63+.37*burn;}
+ #ifdef FLAMES
+ if(material==14.){
+   float up=st.y;
+   vec2 q=vec2(st.x*4.+seed*19.,up*4.-time*3.3);
+   float flicker=noise(q)*.6+noise(q*1.92)*.4;
+   float burn=1.-abs(2.*st.x-1.+.33*sin(9.*up-time*7.+seed*17.))-.76*up+flicker-.49;
+   if(burn<.125)discard;
+   fire=.29+.71*smoothstep(.124,.79,burn);
+   albedo=vec3(.717,.12,.027);
+ }
+ #endif
  #endif
  #ifndef HUMAN
  if(dist<55.){
@@ -609,8 +625,8 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
  vec3 hf=normalize(sun+V);
  float rim=pow(sat(1.-abs(dot(V,n))),3.);
  float spec=pow(sat(dot(n,hf)),mix(14.,73.,metal))*sh;
- vec3 sky=mix(vec3(.379,.396,.47),vec3(.327,.366,.428),mourning);
- vec3 direct=mix(vec3(1.27,.839,.481),vec3(.615,.467,.373),mourning);
+ vec3 sky=mix(vec3(.379,.396,.47),vec3(.202,.26,.33),mourning);
+ vec3 direct=mix(vec3(1.27,.839,.481),vec3(.579,.344,.192),mourning);
  sky=mix(sky,vec3(.119,.187,.354)+moon*vec3(.064,.079,.084),night);
  direct=mix(direct,vec3(.34,.454,.566)*(.16+.78*moon),night);
  vec3 c=albedo*(sky*(.743+.292*n.y)+direct*lum);
@@ -663,15 +679,17 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
   #endif
  }
  if(act>.5){
-  for(int j=0;j<2;j++){
+  for(int j=0;j<4;j++){
    vec3 dr=place-hearths[j].xyz;
    float r2=dot(dr,dr);
    float falloff=hearths[j].w/(1.+r2*.212);
-   c+=albedo*vec3(2.12,.845,.235)*(.9+.1*sin(time*14.+hearths[j].x))*(.514+.486*max(dot(n,-dr)*inversesqrt(.003+r2),0.))*(night+.21)*falloff;
+   c+=albedo*vec3(2.12,.845,.235)*(.9+.1*sin(time*14.+hearths[j].x))*(.514+.486*max(dot(n,-dr)*inversesqrt(.003+r2),0.))*(night+.42)*falloff;
   }
  }
- c=mix(c,vec3(7.,1.2+1.39*noise(place.xz*2.+time),.094),fire);
- float fog=1.-exp(-max(dist-3.8,0.)*mix(.0073,.0141,night)*mix(1.,.316,smoothstep(4.,113.,cameraPosition.y)));
+ #ifdef FLAMES
+ c=mix(c,vec3(6.9*fire,.41+fire*fire*2.21,.151*fire),fire);
+ #endif
+ float fog=1.-exp(-max(dist-3.8,0.)*mix(.0073+.0051*mourning,.0141,night)*mix(1.,.316,smoothstep(4.,113.,cameraPosition.y)));
  float dust=exp(-max(0.,place.y-1.3)*.382)*smoothstep(4.,81.,dist)*(.122+.184*noise(place.xz*.061+time*.123));
  fog+=dust*(1.-fog)*(1.-smoothstep(9.,66.,cameraPosition.y));
  c=mix(c,haze(a),min(.996,fog));

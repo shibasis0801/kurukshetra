@@ -22,7 +22,8 @@ export function embers(scene) {
       uniforms,
       transparent: true,
       depthWrite: false,
-      blending: T.AdditiveBlending,
+      premultipliedAlpha: true,
+      blending: T.NormalBlending,
       vertexShader: `attribute vec3 light;
    attribute float radius,strength;
    uniform float height;
@@ -34,10 +35,21 @@ export function embers(scene) {
     color=vec4(light,strength*smoothstep(.18,.91,-p.z));
    }`,
       fragmentShader: `varying vec4 color;
+    float grain(vec2 x){
+      vec3 p=fract(x.xyx*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);
+    }
+    float billow(vec2 x){
+      vec2 p=floor(x),a=fract(x);a=a*a*(3.-2.*a);
+      return mix(mix(grain(p),grain(p+vec2(1.,0.)),a.x),mix(grain(p+vec2(0.,1.)),grain(p+1.),a.x),a.y);
+    }
    void main(){
     vec2 q=gl_PointCoord*2.-1.;
     float w=max(0.,1.-dot(q,q));
-    gl_FragColor=vec4(color.rgb,w*w*color.a);
+    if(color.a<0.){
+      float plume=.56*billow(q*3.71)+.44*billow(q*8.63);
+      float a=-color.a*w*w*(.41+1.34*plume);
+      gl_FragColor=vec4(color.rgb*a*(.62+.73*plume),a);
+    }else gl_FragColor=vec4(color.rgb*w*w*color.a,0.);
    }`,
     }),
   )
@@ -80,12 +92,28 @@ export function embers(scene) {
       add(fx.x, fx.y, fx.z, r, g, b, s, a * 1.7)
       add(fx.x, fx.y, fx.z, r, g, b, s * 5, a * 0.225)
     }
-    for (const { x, y, z } of fires) {
+    for (const { x, y, z, scale, seed } of fires) {
       const dist = (eye.x - x) ** 2 + (eye.z - z) ** 2
       if (dist > 19000) continue
       const l = 1 + 0.112 * sin(time * 13 + z) + 0.075 * sin(time * 24 + x)
       add(x, y + 0.71, z, 1, 0.319, 0.043, 4.5 * l, world.act === 1 ? 0.335 : 0.15)
       add(x, y + 0.61, z, 1, 0.372, 0.077, 2.1 * l, 0.63)
+      const count = dist > 5400 ? 5 : dist > 1200 ? 8 : 14
+      for (let i = 0; i < count; i++) {
+        const f = (time * 0.119 + seed + i / count) % 1
+        const tint = world.act === 1 ? 0.038 : 0.112
+        const alpha = Math.sin(Math.PI * f) ** 0.68
+        add(
+          x + f * f * 5.3 + sin(seed * 31 + f * 14) * f,
+          y + 0.48 + f * 8.7 * scale,
+          z + f * (1.36 + cos(seed * 37 + f * 6)),
+          tint + 0.147 * (1 - f) ** 7,
+          tint * 0.9 + 0.053 * (1 - f) ** 6,
+          tint * 0.92,
+          scale * (0.96 + 5.78 * f),
+          -alpha * (0.097 + 1.01 / count),
+        )
+      }
       if (dist > 3600) continue
       for (let i = 0; i < 43; i++) {
         const p = i * 32.73 + x,
@@ -109,13 +137,13 @@ export function embers(scene) {
           z = ((v - eye.z + 520) % 52) - 26 + eye.z
         add(
           x,
-          y + 0.81 + 0.25 * sin(p * 55 + time),
+          world.act === 2 ? (y - time * 0.349 + 5000) % 5 : y + 0.81 + 0.25 * sin(p * 55 + time),
           z,
           1,
           0.798,
           0.56,
           0.015 + 0.043 * p,
-          alpha * (1 + sin(p * 120 + time * 1.4)),
+          (world.act === 2 ? 0.247 : alpha) * (1 + sin(p * 120 + time * 1.4)),
         )
       }
     }

@@ -363,13 +363,22 @@ export function field(act, veil = false) {
     // Keep the foreground light and the camp identities in place across acts.
     // Use a separate stream so changing the fire layout cannot reshuffle the cast.
     const kindle = rng(34139)
-    for (let i = -4; i <= 4; i++)
-      for (let j = -4; j <= 3; j++) {
-        const near = i === 0 && j === 0
-        const x = 37 * i - 3.74 + (near ? 0 : 28 * (kindle() - 0.5) + 6 * sin(j * 2.4))
-        const z = 43 * j - 2.5 + (near ? 0 : 32 * (kindle() - 0.5) + 7 * sin(i * 0.86))
-        put('pyre', x, z, near ? 0.27 : kindle() * PI, first ? 0 : 1)
+    // Several hearths follow each broken camp. Keep an open route down
+    // the centre, and consume the same identity stream in both late acts.
+    for (let i = 0; i < 24; i++) {
+      const a = 2.39996 * i,
+        radius = 151 * Math.sqrt(i / 23)
+      const cx = i === 0 ? -3.74 : radius * cos(a) * 1.09,
+        cz = i === 0 ? -2.5 : radius * sin(a) * 1.12 - 8
+      for (let j = 0; j < 3; j++) {
+        const angle = kindle() * tau,
+          d = j ? 4 + kindle() * 13 : 0
+        const x = cx + cos(angle) * d,
+          z = cz + d * sin(angle)
+        const clear = Math.hypot(x - 0.03, z - 8.31) < 4 || Math.hypot(x + 3.26, z - 8.08) < 2.8
+        put('pyre', clear ? x + 7.7 : x, z, kindle() * PI, 0.71 + 0.66 * kindle())
       }
+    }
     put('horse', 3.9, -4.62, 0.591, 1, 0xbc9e7b, 1.57, late ? 0 : 2)
     put('horse', -2.9, -10.62, 0.31, 1, 0x967248, -1.57)
     if (late) {

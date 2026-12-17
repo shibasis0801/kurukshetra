@@ -6,6 +6,11 @@ export function finish(gl, post, quad, screen) {
   const glow = bloomChain(gl, post, quad, screen)
   const u = {
     image: { value: null },
+    shade: { value: null },
+    scatter: { value: null },
+    zMap: { value: null },
+    planes: { value: new T.Vector2() },
+    useLight: { value: false },
     diffusion: { value: null },
     pixel: { value: new T.Vector2() },
     exposure: { value: 1 },
@@ -20,7 +25,14 @@ export function finish(gl, post, quad, screen) {
     vertexShader: `varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader: `
     #include <tonemapping_pars_fragment>
-    uniform sampler2D image,diffusion;
+    uniform sampler2D image,diffusion,shade,scatter,zMap;
+    uniform bool useLight;
+    uniform vec2 planes;
+    // Jimenez multi-bounce approximation in the same linear space as Konark.
+    vec3 bounceAO(float v,vec3 a){
+      a=clamp(a,0.,1.);
+      return max(vec3(v),(((2.0404*a-.3324)*v+(.6417-4.7951*a))*v+2.7552*a+.6903)*v);
+    }
     uniform vec2 pixel;
     uniform float exposure,strength;
     varying vec2 st;
@@ -31,6 +43,15 @@ export function finish(gl, post, quad, screen) {
       vec3 lo=min(min(a,b),min(d,e)),hi=max(max(a,b),max(d,e));
       vec3 contrast=(hi-lo)/(hi+lo+.015);
       c+=strength*clamp(c-.25*(a+b+d+e),-.33*c,.45*c)*(1.-.85*contrast);
+      if(useLight){
+        vec3 g=texture2D(shade,st).rgb;
+        float z=planes.x*planes.y/(planes.y-texture2D(zMap,st).r*(planes.y-planes.x));
+        float bilateral=1.-smoothstep(.006,.061,abs(g.b-z/(z+10.)));
+        vec4 fill=texture2D(scatter,st);
+        c*=mix(vec3(1.),bounceAO(g.r,c*.791)*g.g,bilateral);
+        c+=fill.rgb*bilateral*(.186+.36*clamp(c,0.,1.));
+        c+=fill.a*vec3(.192,.124,.061);
+      }
       c=mix(c,texture2D(diffusion,st).rgb,.078);
       c=AgXToneMapping(max(c,vec3(0.))*exposure);
       c=pow(max(c,vec3(0.)),vec3(1.194));
@@ -41,7 +62,12 @@ export function finish(gl, post, quad, screen) {
       gl_FragColor=vec4(outColor+(grain-.5)/255.,1.);
     }`,
   })
-  return (input, w, h, act, detail = 0.31) => {
+  return (input, w, h, act, detail = 0.31, light = null) => {
+    u.useLight.value = !!light
+    u.shade.value = light?.shade ?? null
+    u.scatter.value = light?.scatter ?? null
+    u.zMap.value = light?.depth ?? null
+    if (light) u.planes.value.copy(light.planes)
     u.image.value = input
     u.diffusion.value = glow(input, w, h)
     u.pixel.value.set(1 / w, 1 / h)
