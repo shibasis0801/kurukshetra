@@ -1118,6 +1118,7 @@ export function world(canvas) {
       const rgbBytes = fmt.type === T.HalfFloatType ? 8 : 4
       const pixels = raw.x * raw.y
       const persistent =
+        film.bytes +
         lightField.bytes +
         (rt.width ** 2 + broad.width ** 2) * 8 +
         state.soleMap.image.data.byteLength +

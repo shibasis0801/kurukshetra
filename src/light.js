@@ -21,7 +21,10 @@ uniform highp sampler2DShadow shadowMap,broadMap;
 uniform vec2 mapScale;
 varying vec3 place,N,base,origin;
 varying vec2 st;
-varying float material,seed,device;
+// Material IDs belong to a primitive. Perspective interpolation can turn
+// five into 4.9999995 and drop the coat or cloth branch on individual pixels.
+flat varying float material;
+varying float seed,device;
 float sat(float x){return clamp(x,0.,1.);}
 float hash(vec2 p){
  vec3 q=fract(p.xyx*.1031);
@@ -236,7 +239,8 @@ void main(){
   p.y=max(.002,p.y);
   float ear=smoothstep(2.015,2.154,p.y)*smoothstep(.53,.8,p.x);
   p.z+=ear*s*.056*sin(phase*3.1+s);
-  if(material==12.)p.z+=.028*s*sin(phase*3.3+3.*p.x)*smoothstep(.08,.32,abs(p.z));
+  if(material==6.)p.z+=.017*sin(phase*2.47+9.*p.x)*st.y*smoothstep(1.45,1.92,p.y);
+  if(material==12.)p.z+=.019*s*sin(phase*3.3+3.*p.x)*smoothstep(.08,.32,abs(p.z));
   p.z+=.041*sin(phase*1.65)*smoothstep(.67,1.05,p.x);
   #endif
   #ifdef BIG
@@ -320,18 +324,23 @@ void main(){
  vec3 dusk=photo*vec3(.92,.821,.794)+vec3(.03,.034,.059);
  float lum=smoothstep(.46,.97,photo.r);
  dusk=mix(dusk,vec3(.99,.698,.427),lum*.39);
+ if(mourning>0.){
  float bank=noise(uv*vec2(21.,46.)+vec2(-time*.004,.0))*.42+.58*noise(uv*vec2(54.,136.));
  vec3 ashSky=mix(vec3(.347,.221,.132),vec3(.071,.091,.143),smoothstep(.018,.39,h));
  dusk=mix(dusk,ashSky*(.61+.69*bank)+.151*photo,mourning);
  dusk=mix(dusk,photo*vec3(.496,.514,.575),mourning*.91);
+ }
+ if(night>0.){
  vec3 deep=vec3(.017,.035,.082)+vec3(.116,.196,.327)*pow(photo.r,2.);
  float star=hash(floor(uv*vec2(4500.,2450.)));
  deep+=vec3(.43)*step(.9993,star)*smoothstep(.08,.31,h);
- vec3 c=mix(haze(a),mix(dusk,deep,night),smoothstep(-.04,.325,h));
+ dusk=mix(dusk,deep,night);
+ }
+ vec3 c=mix(haze(a),dusk,smoothstep(-.04,.325,h));
  float glow=exp(-r*6.)*.35+exp(-r*26.)*.48;
  c+=mix(vec3(.664,.383,.157),vec3(.365,.427,.471),night)*glow*(1.-.73*mourning);
  float disk=(1.-smoothstep(.0187,.0208,r))*smoothstep(-.026,.018,d.y);
- c=mix(c,mix(mix(vec3(16.,12.,6.),vec3(1.49,.708,.296),mourning),vec3(1.7,1.82,1.95)*(.91+.115*noise(uv*780.)),night),disk);
+ if(disk>0.)c=mix(c,mix(mix(vec3(16.,12.,6.),vec3(1.49,.708,.296),mourning),vec3(1.7,1.82,1.95)*(.91+.115*noise(uv*780.)),night),disk);
  gl_FragColor=vec4(grade(c),1.);
 }`
 export const frag =
@@ -367,7 +376,9 @@ float filtered(highp sampler2DShadow atlas,mat4 projection,vec3 p,float nl){
  return mix(mix(row0,row1,w.y),1.,smoothstep(.425,.498,border));
 }
 float shade(vec3 p,float nl){
- return min(filtered(shadowMap,lightMatrix,p,nl),filtered(broadMap,broadMatrix,p,nl));
+ float local=filtered(shadowMap,lightMatrix,p,nl);
+ if(local<=0.)return 0.;
+ return min(local,filtered(broadMap,broadMatrix,p,nl));
 }
 float segment(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-d*sat(dot(p-a,d)/dot(d,d)));}
 float motif(vec2 uv,float code){
@@ -453,9 +464,9 @@ if(abs(material-4.)<.1){
   vec2 q=vec2(fract(st.x*3.),st.y),m=(q-vec2(.70,.31))/vec2(.28,.36);
   float facial=smoothstep(0.,.157,min(min(m.x,m.y),min(1.-m.x,1.-m.y)));
   vec2 sn=texture2D(faceNormals,m).rg*2.-1.;
-  n=mapped(n,m,sn*facial*.86);
+  n=mapped(n,m,sn*facial*.98);
   vec3 tint=texture2D(facePaint,m).rgb;
-  albedo=mix(albedo,tint*vec3(.94,1.02,1.08)*base,facial*(fract(st.x)>.666?.63:.535));
+  albedo=mix(albedo,tint*vec3(.94,1.02,1.08)*base,facial*(fract(st.x)>.666?.68:.625));
   albedo*=vec3(1.055,1.07,1.09)*(.944+.127*fract(8.321*seed));
   float role=floor(st.x);
   float pores=hash(floor(q*8192.))-.5;
@@ -595,7 +606,21 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
  }
 #endif
  if(abs(material-3.)<.1||abs(material-12.)<.1){
-  float m=motif(st,device);
+   #if defined(ANIMAL) && !defined(BIG)
+   // Dye the caparison separately from the grey coat. Woven gold piping
+   // follows the actual hem, with a second row of lozenges inside it.
+   float hem=min(min(st.x,1.-st.x),min(st.y,1.-st.y)*1.86);
+   float width=max(.002,fwidth(hem));
+   float piping=1.-smoothstep(.004,.006+width,min(abs(hem-.025),abs(hem-.094)));
+   vec2 loom=st*vec2(16.,30.);
+   float diamond=abs(dot(abs(fract(loom)-.5),vec2(1.))-.344);
+   float stitch=(1.-smoothstep(.032,.066+fwidth(diamond),diamond))*(1.-smoothstep(.18,.65,length(fwidth(loom))));
+   albedo*=mix(vec3(.294,.023,.015),vec3(.048,.098,.121),step(.71,seed));
+   albedo*=.93+.13*sin(st.x*51.3+sin(st.y*8.));
+   float m=max(piping,stitch*(1.-smoothstep(.07,.09,hem))*.85);
+   #else
+   float m=motif(st,device);
+   #endif
   albedo=mix(albedo,vec3(1.,.783,.346),m);
   metal=m*.468;
  }
@@ -664,15 +689,34 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
    float coat=noise(hide*vec2(38.,287.))-.5;
    float velvet=1.-smoothstep(.002,.016,length(fwidth(hide)));
    float coronet=1.-smoothstep(.11,.139,animal.y);
-   albedo*=1.+.12*coat*velvet-.119*exp(-ridge*43.);
+   // Local-space coat. Warm hair catches the sky along the back, with
+   // cooler grey in the hollows and under the jaw. Never paint in a light direction.
+   float socket=length((animal.xy-vec2(1.08,1.844))*vec2(1.,1.42));
+   float grey=smoothstep(1.097,1.367,animal.x);
+   float flank=smoothstep(.84,1.67,animal.y);
+   float leg=1.-smoothstep(.16,.83,animal.y);
+   float dapples=noise(hide*18.)*.68+.32*noise(hide*39.);
+   albedo*=mix(vec3(.57,.613,.686),vec3(1.024,1.014,.989),flank);
+   albedo*=1.+.21*coat*velvet-.16*exp(-ridge*38.)+.235*(dapples-.5);
+   albedo*=1.-.66*(1.-smoothstep(.037,.123,socket));
+   albedo*=1.-leg*(.58+.21*dapples);
+   albedo=mix(albedo,vec3(.068,.047,.044),grey*.921);
    albedo=mix(albedo,vec3(.054,.038,.032),coronet*.947);
-   albedo*=1.-.64*smoothstep(1.186,1.355,animal.x);
+   float nostril=length((animal.xy-vec2(1.333,1.598))*vec2(1.,1.56));
+   albedo*=1.-.89*(1.-smoothstep(.02,.047,nostril));
    n=mapped(n,hide,vec2(.021,.14)*coat*velvet);
    #endif
    vec3 variation=texture2D(detailMap,hide*.339).rgb;
    n=mapped(n,hide*.339,(variation.rg-.5)*.49);
    albedo*=.938+.159*noise(hide*13.)-.15*smoothstep(.3,1.1,origin.y+1.28-place.y);
  }
+ #if defined(ANIMAL) && !defined(BIG)
+ if(material==6.){
+   float flow=st.x*21.+.22*sin(st.y*6.);
+   float strands=sin(flow)*(.5+.5*cos(flow*2.47));
+   albedo*=.946+.32*strands*(1.-smoothstep(.22,1.74,fwidth(flow)));
+ }
+ #endif
  #ifdef FLAMES
  if(material==14.){
    float up=st.y;
@@ -722,6 +766,14 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
  sky=mix(sky,vec3(.119,.187,.354)+moon*vec3(.064,.079,.084),night);
  direct=mix(direct,vec3(.34,.454,.566)*(.16+.78*moon),night);
  vec3 c=albedo*(sky*(.743+.292*n.y)+direct*lum);
+ #ifdef ANIMAL
+ if(material==5.){
+   float dome=sat(.51+.45*n.y-.22*nl);
+   vec3 earth=vec3(.132,.093,.061)*(1.-night*.86);
+   c=albedo*(mix(earth,sky*1.22,dome)*(.67+.33*dome)+direct*lum);
+   c+=sky*(.115+.17*lum)*rim*dome;
+ }
+ #endif
 
  #ifdef PERSON
  // Soft sky from above, opposing ear rim and earth bounce. During selection a
@@ -735,9 +787,9 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
     vec3 wrap=vec3(.42,.155,.068);vec3 scatter=clamp((nl+wrap)/(1.+wrap),0.,1.)*sh;
     float inner=sat(1.-abs(dot(n,V)));
     c=albedo*(sky*(.76+.22*n.y)+direct*mix(vec3(lum),scatter,.6)*.92);
-    c+=albedo*(.086+lightWrap*(.139+.72*closeup))*vec3(1.,.911,.863)*attenuation;
+    c+=albedo*(.055+lightWrap*(.139+.69*closeup))*vec3(1.,.911,.863)*attenuation;
     c+=vec3(.086,.016,.006)*inner*inner*sat(-nl)*attenuation;
-    c+=vec3(1.,.914,.853)*(.106*pow(sat(dot(n,normalize(V+key))),34.)*closeup+.043*surface*pow(lightWrap,4.))*attenuation;
+    c+=vec3(1.,.914,.853)*(.083*pow(sat(dot(n,normalize(V+key))),46.)*closeup+.023*surface*pow(lightWrap,4.))*attenuation;
     c*=1.-.21*(1.-smoothstep(1.44,1.53,bind.y))*smoothstep(1.37,1.44,bind.y);
  }else if(abs(material-10.)<.1){
     vec3 H=normalize(key+V);
@@ -760,8 +812,8 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
   float envSky=smoothstep(-.07,.081,refl.y);
   float horizon=exp(-abs(refl.y-.092)*12.);
   float gleam=pow(sat(dot(refl,normalize(vec3(-.65,.66,.34)))),14.);
-  vec3 env=mix(vec3(.191,.153,.128)+.27*abs(refl.y),vec3(.637,.735,.864)+.276*refl.y,envSky);
-  env+=horizon*vec3(.72,.493,.233)+vec3(1.21,1.04,.806)*gleam;
+  vec3 env=mix(vec3(.077,.058,.042)+.234*abs(refl.y),vec3(.548,.648,.781)+.391*refl.y,envSky);
+  env+=horizon*vec3(1.27,.818,.39)+vec3(2.31,1.84,1.225)*gleam;
   float fresnel=pow(1.-sat(dot(n,V)),4.);
   vec3 sheen=albedo*(env+lum*.37+.033)*(.68+.32*sh);
   sheen+=vec3(1.,.869,.622)*spec*1.47+.29*fresnel*env;
@@ -782,7 +834,7 @@ if(abs(material-1.)<.12||abs(material-6.)<.12||abs(material-15.)<.1){
  c=mix(c,vec3(6.9*fire,.41+fire*fire*2.21,.151*fire),fire);
  #endif
  float fog=1.-exp(-max(dist-3.8,0.)*mix(.0073+.0051*mourning,.0141,night)*mix(1.,.316,smoothstep(4.,113.,cameraPosition.y)));
- float dust=exp(-max(0.,place.y-1.3)*.382)*smoothstep(4.,81.,dist)*(.122+.184*noise(place.xz*.061+time*.123));
+ float dust=exp(-max(0.,place.y-1.3)*.382)*smoothstep(7.,88.,dist)*(.088+.164*noise(place.xz*.061+time*.123));
  fog+=dust*(1.-fog)*(1.-smoothstep(9.,66.,cameraPosition.y));
  c=mix(c,haze(a),min(.996,fog));
  c+=mix(vec3(.244,.133,.05),vec3(.051,.091,.134),night)*pow(a,18.)*(.014+fog);

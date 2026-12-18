@@ -113,51 +113,84 @@ export function mount(ele, d) {
     detail = !d
   f.add(hides[(ele ? 3 : 0) + d], 0, 0, 0, 1, 1, 1, ele ? 0x78716b : 0xfbf1df, 5)
   if (!ele) {
-    for (let j = 0; j < (detail ? 18 : 1); j++) {
-      const u = j / 18,
-        p = []
-      for (let i = 0; i <= (detail ? 12 : 3); i++) {
-        const t = i / (detail ? 12 : 3)
-        p.push([
-          -0.85 - 0.364 * t - 0.104 * sin(5 * t) + 0.052 * cos(u * tau),
-          1.51 - 1.27 * t,
-          0.068 * sin(u * tau) + 0.05 * sin(6 * t + u),
-        ])
+    // Taper separate locks away from the dock. Keep the outer silhouette
+    // at the cavalry LOD, where the old single cylinder read as a fifth leg.
+    const locks = detail ? 17 : d === 1 ? 5 : 1
+    const steps = detail ? 9 : 4
+    const hair = [0x342620, 0x533d31, 0x6a5242, 0x48322a]
+    for (let j = 0; j < locks; j++) {
+      const a = j * 2.4,
+        radius = Math.sqrt(j / locks)
+      let last = [-0.89, 1.487, 0]
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps,
+          spread = radius * (0.043 + 0.077 * t)
+        const end = [
+          -0.89 - 0.24 * (1 - Math.exp(-10 * t)) - 0.106 * t * t + spread * cos(a + 1.4 * t),
+          1.487 - (1.26 - radius * (0.139 + 0.065 * cos(a))) * t,
+          spread * sin(a + t) + 0.046 * sin(5 * t),
+        ]
+        const r = (detail ? 0.034 : d === 1 ? 0.053 : 0.081) * (1 - 0.44 * t)
+        f.rod(last, end, r, hair[j % 4], 6, i === steps ? 0.002 : r, 5)
+        last = end
       }
-      f.line(p, detail ? 0.024 : 0.077, 0x42312b, 6)
     }
-    f.oval(0.548, 1.806, 0, 0.354, 0.1, 0.095, 0x3b2920, 6, 0, 0, 1.011)
-    if (detail)
-      for (let j = 0; j < 18; j++)
-        f.oval(0.398 + 0.022 * j, 1.74 + 0.019 * j, 0.006, 0.043, 0.212, 0.088, 0x352623, 6, 0, 0, -0.21)
+    // Follow the poll and withers, with a broken edge over the neck.
+    f.oval(0.566, 1.885, 0, 0.349, 0.088, 0.107, hair[0], 6, 0, 0, 0.822)
+    if (d < 2) {
+      const count = detail ? 52 : 14
+      for (let j = 0; j < count; j++) {
+        const t = j / count
+        const x = 0.302 + 0.536 * t
+        const h = 1.722 + t * (0.592 - 0.198 * t) + 0.008 * sin(61 * t)
+        const fall = 0.19 + 0.054 * sin(92 * t) + 0.027 * cos(43 * t)
+        const side = j % 5 === 1 ? -1 : 1
+        // Curved ribbons lie down the crest. Offset their roots along
+        // the slope so the outline reads as continuous hair in profile.
+        f.sheet(
+          detail ? 3 : 1,
+          detail ? 7 : 4,
+          (u, v) => {
+            const across = (u - 0.5) * (detail ? 0.033 : 0.097) * (1 - 0.92 * v * v)
+            return [
+              x + across - 0.107 * v - 0.028 * sin(4 * v),
+              h + across * (1 - 0.6 * t) - fall * v * v + 0.009 * sin(PI * u + v),
+              side * ((0.245 - 0.05 * t) * sin(v * 1.493) + 0.011 * sin(PI * u)),
+            ]
+          },
+          hair[j % 4],
+          6,
+        )
+      }
+    }
     f.sheet(
       detail ? 20 : 6,
       detail ? 28 : 6,
       (u, t) => {
         const a = 3.54 * t - 1.77,
           x = u * 0.794 - 0.563
-        return [x, 1.236 + (0.435 + 0.034 * cos(u * 6)) * cos(a), (0.366 + 0.015 * sin(8 * u)) * sin(a)]
+        return [x, 1.236 + (0.472 + 0.018 * cos(u * 6)) * cos(a), (0.396 + 0.008 * sin(8 * u)) * sin(a)]
       },
       white,
       12,
     )
     for (let s of [-1, 1]) {
-      f.oval(1.076, 1.843, s * 0.166, 0.033, 0.024, 0.019, 0x241a17)
-      f.oval(1.078, 1.85, s * 0.185, 0.006, 0.006, 0.003, white, 1)
+      f.oval(1.076, 1.843, s * 0.176, 0.036, 0.023, 0.023, 0x180e0a, 6)
+      f.oval(1.078, 1.85, s * 0.2, 0.006, 0.006, 0.003, white, 1)
       f.line(
         [
-          [0.792, 2.022, s * 0.119],
-          [1.01, 1.866, s * 0.189],
-          [1.29, 1.541, s * 0.123],
+          [0.817, 2.076, s * 0.121],
+          [0.954, 1.881, s * 0.201],
+          [1.233, 1.541, s * 0.143],
         ],
         0.019,
         0x69381d,
       )
       f.line(
         [
-          [1.319, 1.643, s * 0.035],
-          [1.258, 1.655, s * 0.112],
-          [1.19, 1.54, s * 0.113],
+          [1.307, 1.723, s * 0.033],
+          [1.263, 1.671, s * 0.136],
+          [1.19, 1.54, s * 0.135],
           [1.232, 1.491, s * 0.048],
         ],
         0.016,
@@ -179,9 +212,9 @@ export function mount(ele, d) {
         f.oval(0.985, 1.899, s * 0.192, 0.041, 0.041, 0.008, gold, 1)
         f.line(
           [
-            [0.424, 1.718, 0.07 * s],
-            [0.549, 1.536, 0.237 * s],
-            [0.704, 1.283, s * 0.245],
+            [0.424, 1.728, 0.179 * s],
+            [0.549, 1.536, 0.295 * s],
+            [0.704, 1.283, s * 0.271],
             [0.772, 1.169, 0.078 * s],
           ],
           0.039,
@@ -193,14 +226,14 @@ export function mount(ele, d) {
             f.oval(
               0.498 + 0.037 * j,
               1.594 - 0.052 * j,
-              s * (0.156 + 0.119 * sin(0.363 * j)),
+              s * (0.288 + 0.026 * sin(0.623 * j) - (0.061 * j) / 7),
               0.02,
               0.027,
               0.017,
               gold,
               1,
             )
-            f.oval(-0.533 + 0.1 * j, 1.135, 0.375 * s, 0.02, 0.054, 0.018, gold, 1)
+            f.oval(-0.533 + 0.1 * j, 1.135, 0.393 * s, 0.02, 0.054, 0.018, gold, 1)
           }
       }
     }
@@ -366,9 +399,9 @@ export function vehicle(kind, d) {
         const path = Array.from({ length: 13 }, (_, i) => {
           const t = i / 12
           return [
-            0.49 + t * (4.065 + 0.144 * cos(j * 2)),
-            1.832 - 0.306 * t - 0.118 * sin(PI * t),
-            -0.301 + side * 0.152 + t * (end + 0.009),
+            0.49 + t * (3.998 + 0.144 * cos(j * 2)),
+            1.832 - 0.384 * t - 0.118 * sin(PI * t),
+            -0.301 + (end + 0.301) * Math.min(1, t * 2) + side * (0.138 + 0.266 * sin(PI * t)),
           ]
         })
         f.line(path, 0.011, 0x6b401d, 5)
@@ -394,12 +427,27 @@ export function vehicle(kind, d) {
         f.ring(i * 0.202, 1.328, s * 0.923, 0.085, 0.013, gold)
         f.oval(i * 0.202, 1.328, s * 0.923, 0.042, 0.09, 0.023, gold, 1)
       }
-    f.rod([0.341, 0.858, 0.647 * s], [3.92, 1.273, 0.644 * s], 0.059, wood)
+    f.rod(
+      [0.341, 0.858, (kind === 'team' ? 0.982 : 0.647) * s],
+      [3.92, 1.273, (kind === 'team' ? 1.009 : 0.644) * s],
+      0.059,
+      wood,
+    )
     f.oval(0.814, 1.751, s * 0.857, 0.091, 0.178, 0.089, gold, 1)
   }
   f.box(0.761, 1.349, 0, 0.114, 0.824, 1.761, brass, 1)
   {
-    f.rod([3.875, 1.302, -1.85], [3.875, 1.302, 1.85], 0.052, wood)
+    if (kind === 'team') {
+      for (let j = 0; j < 4; j++) {
+        const z = (j - 1.5) * 1.009
+        const bow = Array.from({ length: 11 }, (_, i) => {
+          const a = (PI * i) / 10
+          return [3.92 - 0.381 * sin(a), 1.273 + 0.431 * sin(a), z - 0.5045 * cos(a)]
+        })
+        f.line(bow, 0.03, wood)
+        for (const i of [1, 5, 9]) f.oval(...bow[i], 0.047, 0.045, 0.047, brass, 1)
+      }
+    } else f.rod([3.875, 1.302, -1.85], [3.875, 1.302, 1.85], 0.052, wood)
     f.rod([-0.653, 1.232, 0.667], [-0.653, 4.142, 0.667], 0.041, gold, 1)
     f.oval(-0.653, 3.572, 0.667, 1.05, 0.169, 1.045, 0xe69832, 1, 0, 0, 0, 26)
     if (!d)
