@@ -1,3 +1,4 @@
+import { fullDetail, maximumSize } from './graphics.js'
 import { fieldDraws } from './field-draws.js'
 import { preparation } from './preparation.js'
 import { ranks } from './ranks.js'
@@ -126,6 +127,7 @@ export function world(canvas) {
   scene.matrixWorldAutoUpdate = trails.matrixWorldAutoUpdate = casters.matrixWorldAutoUpdate = false
   const sparks = embers(scene),
     ribbons = streaks(scene)
+  const limit = min(gl.capabilities.maxTextureSize, context.getParameter(context.MAX_RENDERBUFFER_SIZE), ...context.getParameter(context.MAX_VIEWPORT_DIMS))
   const mapSide = mobile ? 768 : 1536
   const depth = new T.DepthTexture(mapSide, mapSide, T.UnsignedIntType)
   const rt = new T.WebGLRenderTarget(mapSide, mapSide, { depthTexture: depth })
@@ -189,7 +191,7 @@ export function world(canvas) {
   scene.add(soil)
   let world,
     focus = null,
-    quality = 'auto',
+    quality = 'max',
     lastUpdate = -1,
     lastShadow = -1,
     origin = v(1000, 1000, 1000),
@@ -270,8 +272,7 @@ export function world(canvas) {
     cut = 0,
     interactive = false,
     since = 0,
-    total = 0,
-    miss = 0
+    total = 0
   function scale() {
     const a = cam.aspect,
       maxWidth = quality === 'ultra' ? 3360 : mobile ? 1392 : 2560
@@ -285,15 +286,13 @@ export function world(canvas) {
     color.setSize(raw.x, raw.y)
   }
   function tune(ms) {
-    if (!temporal || ms > 112 || ms < 3 || quality === 'ultra') return
+    if (quality !== 'auto' || !temporal || ms > 112 || ms < 3) return
     total += ms
     since++
     if (since < 180) return
     let avg = total / since
     since = total = 0
     const diff = avg > 19.2 ? -192 : avg < 13.8 ? 128 : 0
-    if (avg > 18.9) miss++
-    else miss = Math.max(0, miss - 1)
     const target = clamp(resolution + diff, mobile ? 800 : 1344, mobile ? 1392 : min(w, 2176))
     if (target !== resolution) {
       resolution = target
@@ -465,7 +464,7 @@ export function world(canvas) {
   }
   const combatMeshes = new Map()
   function combatMesh(model, dd, warming = false) {
-    if (!warming && (!interactive || quality === 'photo' || quality === 'ultra')) return model
+    if (!warming && (!interactive || fullDetail(quality) || quality === 'ultra')) return model
     if (model.d > 1 || dd < (model.d === 1 ? 9.5 : 3.15)) return model
     const key = model.d === 0 ? model.k : (specialists.includes(model.k) ? 'guard' : model.k) + '-mid'
     const replacement = prepared.index(key)
@@ -673,7 +672,7 @@ export function world(canvas) {
       hi = eye.y > 35,
       far = hi ? 405 : world.act === 1 ? 211 : 349
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
-    const lod = quality === 'fast' ? 0.68 : quality === 'photo' ? 1.24 : mobile ? 0.75 : 1
+    const lod = quality === 'fast' ? 0.68 : fullDetail(quality) ? 1.42 : mobile ? 0.75 : 1
     moving.length = 0
     props.begin()
     for (const c of cells) {
@@ -890,7 +889,9 @@ export function world(canvas) {
         if (!b.n || (b.d > 1 && b !== hiddenCasters)) continue
         shadowBucket(
           b,
-          b.d === 0 ? combatMesh(get('guard', 1), b.k.startsWith('hero') ? 0 : 12) : proxy,
+          fullDetail(quality) && b !== hiddenCasters
+            ? b
+            : b.d === 0 ? combatMesh(get('guard', 1), b.k.startsWith('hero') ? 0 : 12) : proxy,
         )
       }
     gl.setRenderTarget(target)
@@ -927,26 +928,39 @@ export function world(canvas) {
     dirty = true
   }
   function resize(q = quality) {
-    miss = 0
     quality = q
     stage.measure()
-    const a = stage.width / stage.height,
-      limit = min(gl.capabilities.maxTextureSize, 8192)
+    const a = stage.width / stage.height
+    const nearSide = min(limit, fullDetail(q) ? 3072 : mapSide)
+    const farSide = min(limit, fullDetail(q) ? 4096 : 2048)
+    if (rt.width !== nearSide || broad.width !== farSide) {
+      rt.setSize(nearSide, nearSide)
+      broad.setSize(farSide, farSide)
+      broadDirty = true
+    }
     const cap = q === 'photo' ? 1920 : q === 'fast' ? 1920 : q === 'balanced' ? 2560 : 3840
     const px = q === 'photo' ? 2073600 : q === 'fast' ? 2073600 : mobile ? 2500000 : 8294400
     const desired = q === 'photo' ? 1920 : stage.width * devicePixelRatio
     w = q === 'photo' ? 2112 : Math.round(min(cap, limit, limit * a, Math.sqrt(px * a), desired))
     h = q === 'photo' ? 1272 : Math.round(w / a)
-    if (gl.domElement.width !== w || gl.domElement.height !== h) gl.setSize(w, h, false)
-    w = gl.domElement.width
-    h = gl.domElement.height
+    if (q === 'max') {
+      // Check the actual allocation. A browser can clamp the drawing buffer
+      // even when MAX_TEXTURE_SIZE admits the requested dimensions.
+      for (const width of [7680, 6144, 5120, 3840, 2560, 1920]) {
+        ;[w, h] = maximumSize(a, limit, width)
+        if (gl.domElement.width !== w || gl.domElement.height !== h) gl.setSize(w, h, false)
+        if (context.drawingBufferWidth === w && context.drawingBufferHeight === h) break
+        if (width === 1920) throw Error('Could not allocate a fixed drawing buffer.')
+      }
+    } else if (gl.domElement.width !== w || gl.domElement.height !== h) gl.setSize(w, h, false)
     display.set(w, h)
     cam.aspect = w / h
     cam.updateProjectionMatrix()
     dirty = true
     temporal =
-      fmt.type !== T.UnsignedByteType && q !== 'photo' && q !== 'fast' && (!mobile || q === 'balanced')
-    if (!temporal && q !== 'photo') lightField.release()
+      fmt.type !== T.UnsignedByteType && !fullDetail(q) && q !== 'fast' && (!mobile || q === 'balanced')
+    if (!temporal && !fullDetail(q)) lightField.release()
+    if (fullDetail(q)) smooth.setSize(2, 2)
     if (q === 'ultra') resolution = min(3328, w)
     else resolution = min(mobile ? 1272 : 2176, w)
     if (temporal) {
@@ -959,6 +973,7 @@ export function world(canvas) {
     }
     since = total = 0
   }
+  const displayFootprint = () => quality === 'max' ? w / (stage.width * devicePixelRatio) : 1
   const nearest = new Float32Array(4)
   function draw(t, age, portrait = false) {
     if (!world) return
@@ -1014,7 +1029,7 @@ export function world(canvas) {
       gl.setRenderTarget(framed)
       screen.material = lens
       gl.render(post, quad)
-      film(framed.texture, w, h, world.act)
+      film(framed.texture, w, h, world.act, 0.31, null, displayFootprint())
       resolve.reset()
       return
     }
@@ -1039,7 +1054,9 @@ export function world(canvas) {
       meter?.boundary('resolve', 'film')
       film(resolved, display.x, display.y, world.act, 0.48, light)
     } else {
-      const target = quality === 'photo' ? color : smooth
+      // The native raster uses the photograph's HDR + depth path. No
+      // temporal history, jitter, lower-resolution scene or 8K MSAA resolve.
+      const target = fullDetail(quality) ? color : smooth
       if (target === smooth && color.width > 2) color.setSize(2, 2)
       target.setSize(w, h)
       gl.setRenderTarget(target)
@@ -1050,8 +1067,9 @@ export function world(canvas) {
         w,
         h,
         world.act,
-        0.25,
+        quality === 'max' ? 0.33 : 0.25,
         target === color ? lightField.draw(cam, color, world.act) : null,
+        displayFootprint(),
       )
     }
     meter?.boundary('film')
@@ -1101,18 +1119,19 @@ export function world(canvas) {
       const pixels = raw.x * raw.y
       const persistent =
         lightField.bytes +
-        (mapSide ** 2 + broad.width ** 2) * 8 +
+        (rt.width ** 2 + broad.width ** 2) * 8 +
         state.soleMap.image.data.byteLength +
         state.rigPoses.image.data.byteLength +
         ((uniforms.printMap.value?.image.data.byteLength || 0) * 4) / 3
       const targets = temporal
         ? display.x * display.y * 16 + pixels * (rgbBytes + 4) + velocity.width * velocity.height * 12
-        : pixels * (smooth.samples + 1) * (rgbBytes + 4)
+        : pixels * (fullDetail(quality) ? 1 : smooth.samples + 1) * (rgbBytes + 4)
       const bloom = ((temporal ? display.x * display.y : pixels) * rgbBytes) / 6
       return {
         ...sizes,
         cost,
-        ambientPass: temporal,
+        ambientPass: temporal || fullDetail(quality),
+        shadowSides: [rt.width, broad.width],
         estimatedTextureMiB: +(sizes.materialMiB + (persistent + targets + bloom) / 1048576).toFixed(2),
         preparation: prepared.info(),
         terrainMultiDraw: !!soil.isBatchedMesh,
@@ -1127,7 +1146,7 @@ export function world(canvas) {
             : fmt.type === T.HalfFloatType
               ? 'RGBA16F'
               : 'RGBA8',
-        msaa: temporal ? 0 : smooth.samples,
+        msaa: temporal || fullDetail(quality) ? 0 : smooth.samples,
         motion: temporal ? state.motionSize.toArray() : null,
         geometries: geometries.size,
         actors: actors.length,

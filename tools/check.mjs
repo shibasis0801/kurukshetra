@@ -16,8 +16,8 @@ const duration = args.includes('minute') ? 60000 : 5000
 const only = args.find((x) => x.startsWith('phase='))
 const bench = args.includes('bench'),
   uncap = args.includes('uncapped')
-const quality =
-  args.find((v) => ['auto', 'fast', 'ultra', 'balanced'].includes(v)) || (mobile ? 'fast' : 'auto')
+const chosen = args.find((v) => ['max', 'auto', 'fast', 'ultra', 'balanced'].includes(v))
+const quality = chosen || 'max'
 const delay = (ms) => new Promise((r) => setTimeout(r, ms))
 const server = createServer(async (req, res) => {
   const f = new URL(req.url, 'http://127.0.0.1').pathname
@@ -154,10 +154,13 @@ try {
       responseErrors.push([r.status(), r.url()])
     }
   })
-  await page.addInitScript((q) => {
-    if (!localStorage.getItem('kurukshetra.road.v2.config'))
-      localStorage.setItem('kurukshetra.road.v2.config', JSON.stringify({ quality: q }))
-  }, quality)
+  if (chosen)
+    await page.addInitScript((q) => {
+      localStorage.setItem(
+        'kurukshetra.road.v2.config',
+        JSON.stringify({ quality: q, qualityChosen: true }),
+      )
+    }, chosen)
   page.on('console', (m) => {
     if (['error', 'warning'].includes(m.type())) {
       console.log(m.type(), m.text().slice(0, 1450))
@@ -181,7 +184,28 @@ try {
   })
   const shot = async (name) => {
     if (bench) return
-    await shots.image(name, await page.screenshot({ type: 'jpeg', quality: 95 }))
+    const bytes = await page.screenshot({ type: 'jpeg', quality: 95 })
+    if (name === 'play' && !mobile && quality === 'max') {
+      // At dawn the right ranks are behind sunlit haze. Near-black specks
+      // here catch invalid UV frames leaking into the HDR display filter.
+      const { width, height } = page.viewportSize()
+      const rgb = await sharp(bytes)
+        .extract({
+          left: Math.floor(width * 0.82),
+          top: Math.floor(height * 0.31),
+          width: Math.floor(width * 0.15),
+          height: Math.floor(height * 0.14),
+        })
+        .removeAlpha()
+        .raw()
+        .toBuffer()
+      let specks = 0
+      for (let j = 0; j < rgb.length; j += 3)
+        if (Math.max(rgb[j], rgb[j + 1], rgb[j + 2]) < 35) specks++
+      console.log('Near-black pixels in the sunlit ranks', specks)
+      assert.ok(specks < 4, 'Check the distant soldiers for invalid normal-map samples')
+    }
+    await shots.image(name, bytes)
   }
   await page.waitForFunction(() => window.game?.ready || window.startFailed, null, { timeout: 55000 })
   console.log('ready', await page.evaluate(() => window.game?.report?.() || window.startFailed))
@@ -249,7 +273,8 @@ try {
     await shot('play')
     assert.equal((await report()).fighter, 'Arjuna')
     assert.equal((await report()).state, 'play')
-    if (quality === 'ultra') await page.waitForFunction(() => window.game.report().hd === 4)
+    if (quality === 'max' || quality === 'ultra')
+      await page.waitForFunction(() => window.game.report().hd === 4)
     const measured = []
     const diag = (await report()).diagnostics
     if (diag.scenery || !remote) {
@@ -272,7 +297,16 @@ try {
     }
     const initialShaders = diag.prewarmed
     assert.equal((await report()).diagnostics.shaders, initialShaders, 'Shader compiled after warm-up')
-    assert.ok((await report()).size[0] <= 3840)
+    const opened = await report()
+    assert.equal(opened.quality, quality)
+    if (quality === 'max') {
+      assert.deepEqual(opened.render, opened.size)
+      assert.equal(opened.size[0], 7680)
+      assert.ok(opened.size[1] <= 4320)
+      assert.deepEqual(diag.shadowSides, [3072, 4096])
+      assert.equal(diag.ambientPass, true)
+      assert.equal(diag.motion, null)
+    } else assert.ok(opened.size[0] <= 3840)
     if (mobile && !bench) {
       const touch = await page.context().newCDPSession(page)
       for (const rotate of [tall, !tall, tall]) {
@@ -382,6 +416,16 @@ try {
       assert.ok((await page.locator('#content a').count()) >= 33)
       await page.locator('[data-page=settings]').click()
       await shot('settings')
+      assert.equal(await page.locator('#quality').inputValue(), quality)
+      if (quality === 'max') {
+        await page.selectOption('#quality', 'auto')
+        assert.equal((await report()).quality, 'auto')
+        assert.ok((await report()).size[0] <= 3840)
+        await page.selectOption('#quality', 'max')
+        const restored = await report()
+        assert.deepEqual(restored.size, opened.size)
+        assert.deepEqual(restored.render, opened.size)
+      }
       if (!mobile) {
         const raw = page.locator('#rawMouse')
         if (await raw.count()) {
@@ -410,6 +454,11 @@ try {
       const initial = await report()
       assert.equal(initial.scene, i)
       assert.equal(initial.state, 'play')
+      if (quality === 'max') {
+        assert.equal(initial.quality, 'max')
+        assert.deepEqual(initial.render, opened.size)
+        assert.deepEqual(initial.size, opened.size)
+      }
       if (bench) {
         await page.keyboard.down('f')
         await page.keyboard.down('d')
@@ -524,6 +573,10 @@ try {
         await page.keyboard.up('f')
         await page.keyboard.up('d')
         const r = await report()
+        if (quality === 'max') {
+          assert.deepEqual(r.size, opened.size)
+          assert.deepEqual(r.render, opened.size)
+        }
         const gates = {
           playable:
             r.state === 'play' && r.scene === i && r.hp > 0 && r.age > initial.age + duration / 1800,

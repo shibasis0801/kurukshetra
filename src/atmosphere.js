@@ -14,9 +14,14 @@ uniform highp sampler2DShadow sunAtlas;
 uniform float dawn;
 uniform vec4 fires[2];
 float distanceAt(vec2 at){
-  return planes.x/(planes.y-texture2D(zMap,at).r*(planes.y-planes.x))*planes.y;
+  float d=texture2D(zMap,at).r;
+  return planes.x*planes.y/(planes.x+(1.-d)*(planes.y-planes.x));
 }
 vec3 positionAt(vec2 at){
+  // The half- and quarter-resolution passes land on depth texel boundaries.
+  // Reconstruct the ray through the exact texel whose depth was read. Mixing
+  // a continuous ray with nearest depth creates bands on grazing surfaces.
+  at=(floor(at/pixel+.001)+.5)*pixel;
   float z=distanceAt(at);
   return vec3((at*2.-1.+lens.zw)*z/lens.xy,-z);
 }

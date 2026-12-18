@@ -15,6 +15,7 @@ export function finish(gl, post, quad, screen) {
     pixel: { value: new T.Vector2() },
     exposure: { value: 1 },
     strength: { value: 0 },
+    footprint: { value: 1 },
     toneMappingExposure: { value: 1 },
   }
   const mat = new T.ShaderMaterial({
@@ -34,15 +35,22 @@ export function finish(gl, post, quad, screen) {
       return max(vec3(v),(((2.0404*a-.3324)*v+(.6417-4.7951*a))*v+2.7552*a+.6903)*v);
     }
     uniform vec2 pixel;
-    uniform float exposure,strength;
+    uniform float exposure,strength,footprint;
     varying vec2 st;
     vec3 sampleAt(vec2 p){return texture2D(image,st+p*pixel).rgb;}
     void main(){
       vec3 c=sampleAt(vec2(0.));
-      vec3 a=sampleAt(vec2(1.,0.)),b=sampleAt(vec2(-1.,0.)),d=sampleAt(vec2(0.,1.)),e=sampleAt(vec2(0.,-1.));
+      // A compositor's bilinear lookup can miss fine geometry between
+      // display pixels. Reuse the four detail taps to integrate its footprint.
+      float coverage=smoothstep(1.2,3.6,footprint);
+      vec2 u=coverage>0.?vec2(.28,.28)*min(footprint,6.):vec2(1.,0.);
+      vec2 v=vec2(-u.y,u.x);
+      vec3 a=sampleAt(u),b=sampleAt(-u),d=sampleAt(v),e=sampleAt(-v);
       vec3 lo=min(min(a,b),min(d,e)),hi=max(max(a,b),max(d,e));
       vec3 contrast=(hi-lo)/(hi+lo+.015);
-      c+=strength*clamp(c-.25*(a+b+d+e),-.33*c,.45*c)*(1.-.85*contrast);
+      vec3 mean=.25*(a+b+d+e);
+      vec3 sharpen=strength*clamp(c-mean,-.33*c,.45*c)*(1.-.85*contrast);
+      c+=mix(sharpen,.83*(mean-c),coverage);
       if(useLight){
         vec3 g=texture2D(shade,st).rgb;
         float z=planes.x*planes.y/(planes.y-texture2D(zMap,st).r*(planes.y-planes.x));
@@ -62,7 +70,8 @@ export function finish(gl, post, quad, screen) {
       gl_FragColor=vec4(outColor+(grain-.5)/255.,1.);
     }`,
   })
-  return (input, w, h, act, detail = 0.31, light = null) => {
+  return (input, w, h, act, detail = 0.31, light = null, footprint = 1) => {
+    u.footprint.value = footprint
     u.useLight.value = !!light
     u.shade.value = light?.shade ?? null
     u.scatter.value = light?.scatter ?? null

@@ -1,4 +1,5 @@
 import { stage, requestLandscape } from './landscape.js'
+import { initialQuality } from './graphics.js'
 import { world } from './view.js'
 import { v, clamp, ground, cos, sin, PI, ramp, mix, hypot, atan2, abs, max, min, rgb } from './base.js'
 import { chapters, eras, flags } from './field.js'
@@ -34,6 +35,7 @@ async function start() {
   const app = world(canvas),
     cam = app.cam,
     sfx = sound()
+  const settings = read(saveKey + '.config')
   const cfg = {
     volume: 0.83,
     sensitivity: 1,
@@ -43,9 +45,9 @@ async function start() {
     narrate: false,
     veil: false,
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
-    quality: touch ? 'fast' : 'auto',
     meter: false,
-    ...read(saveKey + '.config'),
+    ...settings,
+    quality: initialQuality(settings, touch),
   }
   cfg.keys = { ...bindings, ...cfg.keys }
   sfx.level(cfg.volume)
@@ -188,7 +190,7 @@ async function start() {
     show('title')
     sfx.stage(-1)
     change(0)
-    app.play(false, 'auto')
+    app.play(false, cfg.quality)
   }
   function pick(i) {
     record.role = i
@@ -332,6 +334,7 @@ async function start() {
             : node.type === 'range'
               ? Number(node.value)
               : node.value
+        if (id === 'quality') cfg.qualityChosen = true
         write(saveKey + '.config', cfg)
         if (id === 'quality') {
           app.play(prior === 'play', cfg.quality)
@@ -881,7 +884,7 @@ async function start() {
       return stream
     }
   }
-  app.resize()
+  app.resize(cfg.quality)
   change(0)
   await app.ready
   // The worker's optional silent cast preview yields on the first input.

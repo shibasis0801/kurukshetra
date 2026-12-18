@@ -26,6 +26,8 @@ Select **Choose your fighter**, pick a champion and select **Join the battle**. 
 | Move on after securing the crossing | Enter |
 | Restart at one of the three moments | 1, 2 or 3 |
 
+**Maximum · 8K fixed** is the starting graphics setting on desktop and touch. It draws the full image from fresh samples each frame, up to 7,680 × 4,320 within the viewport shape and GPU limits. It uses the photo lighting pass, longer character detail ranges and higher resolution shadows. Frame rate can fall in busy scenes. **Esc → Settings → Adaptive** lets resolution follow performance. A selection made here survives a reload. When migrating old settings, the former automatic desktop and touch defaults become Maximum.
+
 The game stays in landscape. On supported touch devices, entering fullscreen requests an orientation lock. A tall window rotates the entire game, including menus, captions and touch coordinates. Touch has a movement pad, camera dragging, pinch zoom and action buttons. Controller bindings are listed under **Controls**. Hardware gamepad validation is pending. If the browser declines pointer lock, drag on the game to look. The phase shortcuts allow replay and also update the current checkpoint.
 
 In **Settings**, use **Raw mouse input** for unaccelerated camera movement when supported. Turning it off restores platform acceleration. **Keep the screen awake during battle** defaults on for touch and off for desktop. Pausing, hiding or leaving the game releases the request. Advanced display settings show the active renderer features and the estimated texture and render target footprint.
@@ -75,6 +77,7 @@ node tools/check.mjs roles photo ultra
 node tools/check.mjs mobile
 node tools/check.mjs tall
 node tools/check.mjs reel fast
+node tools/check.mjs bench max uncapped monitor sweep
 node tools/check.mjs bench ultra uncapped monitor
 node tools/check.mjs bench auto uncapped monitor sweep
 node tools/check.mjs bench fast uncapped monitor sweep minute
@@ -99,7 +102,7 @@ The four champions have individual face shapes, expressions, beards or braids, h
 
 The opening formations interpret Vajra and Sarvatobhadra. Morale changes the pressure across the line. Companions engage threats near the carrier and screen rescues. Much of the distant movement and arrow fire is visual simulation. The formations and individual casualties are artistic choices.
 
-Adaptive and Fidelity add depth-based ambient occlusion, contact shadows, indirect light and shafts. Performance uses a direct multisampled path. All presets share the moving lights, atmosphere, changing sky and animated characters.
+Maximum, Adaptive and Fidelity add depth-based ambient occlusion, contact shadows, indirect light and shafts. Performance uses a direct multisampled path. All presets share the moving lights, atmosphere, changing sky and animated characters.
 
 The [in-game source register](src/pages.js) lists the art, scan, motion, font and sound sources with links. [Thirteen passages](src/books.json) ground the narrative. The models and effects use original designs. The following design references informed the controls and battle structure.
 

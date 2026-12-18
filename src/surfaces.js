@@ -59,7 +59,9 @@ export function surfaces(gl, uniforms) {
         : Math.ceil((t.image.width * t.image.height * 16) / 3)
       if (colors.includes(key)) t.colorSpace = T.SRGBColorSpace
       t.wrapS = t.wrapT = T.RepeatWrapping
-      t.anisotropy = key === 'terrainMap' ? 4 : 2
+      // Preserve fine relief on the receding ground, fabric and faces.
+      t.anisotropy = Math.min(gl.capabilities.getMaxAnisotropy(),
+        ['terrainMap', 'soilMap', 'detailMap', 'woodMap', 'linenMap'].includes(key) ? 16 : 8)
       gl.initTexture(t)
       uniforms[key].value = t
       if (['terrainMap', 'detailMap', 'woodMap', 'linenMap'].includes(key)) installed.push(key)

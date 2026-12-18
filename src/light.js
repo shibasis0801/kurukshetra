@@ -342,7 +342,13 @@ vec3 mapped(vec3 n,vec2 uv,vec2 delta){
  vec3 a=cross(dFdy(place),n), b=cross(n,dFdx(place));
  vec2 x=dFdx(uv),y=dFdy(uv);
  vec3 T=a*x.x+b*y.x,B=a*x.y+b*y.y;
- return normalize(n+(T*delta.x+B*delta.y)*inversesqrt(max(1.e-24,max(dot(T,T),dot(B,B)))));
+ // Subpixel and edge-on triangles can have a singular UV frame. A
+ // non-finite normal here would contaminate adjacent HDR samples.
+ float basis=max(dot(T,T),dot(B,B));
+ if(!(basis>1.e-20&&basis<1.e20))return n;
+ vec3 bumped=n+(T*delta.x+B*delta.y)*inversesqrt(basis);
+ float length2=dot(bumped,bumped);
+ return length2>1.e-10&&length2<1.e10?bumped*inversesqrt(length2):n;
 }
 float filtered(highp sampler2DShadow atlas,mat4 projection,vec3 p,float nl){
  vec3 uv=(projection*vec4(p,1.)).xyz*.5+.5;

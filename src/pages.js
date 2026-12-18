@@ -42,6 +42,7 @@ export function pages(tab, a, game, cfg, record, dead) {
   if (tab === 'settings') {
     const graphics = a.stats()
     return `<h2>Picture and sound</h2><label>Graphics<select id="quality">${[
+      ['max', 'Maximum · 8K fixed'],
       ['auto', 'Adaptive'],
       ['ultra', 'Fidelity'],
       ['balanced', 'Balanced'],
@@ -52,8 +53,8 @@ export function pages(tab, a, game, cfg, record, dead) {
           '<option ' + (k === cfg.quality ? 'selected' : '') + ' value="' + k + '">' + v + '</option>',
       )
       .join('')}</select></label>
- <small>Live play follows the display up to 4K. Use ${keyName(cfg.keys.photo)} for a tiled 8K photograph.</small>
- <details><summary>Advanced display settings</summary>${line('Scene samples', a.samples.join(' × '))}${line('Reconstruction', a.reconstructionSize.join(' × '))}${line('Output', a.size.join(' × '))}${line('Surface maps loaded', a.installed.length + ' / 4')}${line('Texture format', graphics.format === 'fallback' ? 'Standard images' : graphics.format)}${line('Army visibility', graphics.ranks ? 'C++ · WebAssembly SIMD' : 'JavaScript')}${line('Ground', graphics.terrainMultiDraw ? 'Multi-draw' : 'Single mesh')}${line('Texture and target estimate', Math.round(graphics.estimatedTextureMiB) + ' MiB')}</details>
+ <small>Maximum draws every frame at up to 7,680 × 4,320 with full detail. Choose Adaptive for smoother play. Use ${keyName(cfg.keys.photo)} for a tiled 8K photograph.</small>
+ <details><summary>Advanced display settings</summary>${line('Scene samples', a.samples.join(' × '))}${line('Shadow maps', graphics.shadowSides.join(' / ') + ' px')}${line('Output', a.size.join(' × '))}${line('Surface maps loaded', a.installed.length + ' / 4')}${line('Texture format', graphics.format === 'fallback' ? 'Standard images' : graphics.format)}${line('Army visibility', graphics.ranks ? 'C++ · WebAssembly SIMD' : 'JavaScript')}${line('Ground', graphics.terrainMultiDraw ? 'Multi-draw' : 'Single mesh')}${line('Texture and target estimate', Math.round(graphics.estimatedTextureMiB) + ' MiB')}</details>
  <label>Volume<input id="volume" type="range" min="0" max="1.25" step=".01" value="${cfg.volume}"></label>
  <label>Look sensitivity<input id="sensitivity" type="range" min=".25" max="2.9" step=".05" value="${cfg.sensitivity}"></label>
  ${[
